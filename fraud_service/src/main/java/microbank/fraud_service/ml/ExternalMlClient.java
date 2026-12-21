@@ -1,5 +1,7 @@
 package microbank.fraud_service.ml;
 
+import microbank.common.tracing.CorrelationIdClientInterceptor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -19,12 +21,22 @@ public class ExternalMlClient {
     private final String endpoint;
     private final RestClient restClient;
 
-    public ExternalMlClient(@Value("${microbank.fraud.external-ml-endpoint:}") String endpoint) {
+    @Autowired
+    public ExternalMlClient(
+            @Value("${microbank.fraud.external-ml-endpoint:}") String endpoint,
+            RestClient.Builder restClientBuilder) {
         this.endpoint = endpoint == null ? "" : endpoint.trim();
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(1));
         factory.setReadTimeout(Duration.ofSeconds(2));
-        this.restClient = RestClient.builder().requestFactory(factory).build();
+        this.restClient = restClientBuilder.clone()
+                .requestFactory(factory)
+                .requestInterceptor(new CorrelationIdClientInterceptor())
+                .build();
+    }
+
+    public ExternalMlClient(String endpoint) {
+        this(endpoint, RestClient.builder());
     }
 
     @SuppressWarnings("unchecked")

@@ -1,5 +1,6 @@
 package microbank.common.kafka;
 
+import io.micrometer.observation.ObservationRegistry;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -34,6 +35,9 @@ public class KafkaConsumerConfig {
 
     @Value("${spring.kafka.consumer.group-id:${spring.application.name:microbank-group}}")
     private String groupId;
+
+    @Value("${spring.kafka.listener.observation-enabled:true}")
+    private boolean observationEnabled;
 
     @Bean
     @ConditionalOnMissingBean
@@ -71,10 +75,16 @@ public class KafkaConsumerConfig {
     @ConditionalOnMissingBean
     public ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory(
             ConsumerFactory<String, Object> consumerFactory,
-            CommonErrorHandler kafkaErrorHandler) {
+            CommonErrorHandler kafkaErrorHandler,
+            ObjectProvider<ObservationRegistry> observationRegistryProvider) {
         ConcurrentKafkaListenerContainerFactory<String, Object> factory = new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
         factory.setCommonErrorHandler(kafkaErrorHandler);
+        factory.getContainerProperties().setObservationEnabled(observationEnabled);
+        ObservationRegistry registry = observationRegistryProvider.getIfAvailable();
+        if (registry != null) {
+            factory.getContainerProperties().setObservationRegistry(registry);
+        }
         return factory;
     }
 }

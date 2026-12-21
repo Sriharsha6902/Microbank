@@ -48,6 +48,10 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: notification-service
+    template:
+      observation-enabled: ${KAFKA_OBSERVATION_ENABLED:true}
+    listener:
+      observation-enabled: ${KAFKA_OBSERVATION_ENABLED:true}
 
 server:
   port: ${SERVER_PORT:8083}
@@ -60,3 +64,14 @@ management:
   endpoint:
     prometheus:
       access: read_only
+  tracing:
+    enabled: ${TRACING_ENABLED:true}
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{correlationId:-}]"
