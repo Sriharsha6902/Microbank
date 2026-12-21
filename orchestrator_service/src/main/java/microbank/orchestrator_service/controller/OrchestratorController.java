@@ -23,4 +23,9 @@ public class OrchestratorController {
         HttpStatus status = response.status() == SagaStatus.COMPLETED ? HttpStatus.OK : HttpStatus.UNPROCESSABLE_ENTITY;
         return ResponseEntity.status(status).body(response);
     }
+
+    @GetMapping(value = "/{sagaId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<SagaResponse> getSaga(@PathVariable String sagaId) {
+        return ResponseEntity.ok(sagaService.getSaga(sagaId));
+    }
 }

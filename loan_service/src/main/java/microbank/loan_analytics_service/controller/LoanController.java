@@ -6,12 +6,12 @@ import microbank.loan_analytics_service.dto.LoanApplyRequest;
 import microbank.loan_analytics_service.dto.LoanRepaymentRequest;
 import microbank.loan_analytics_service.dto.LoanResponse;
 import microbank.loan_analytics_service.service.LoanService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/loan")
@@ -46,7 +46,11 @@ public class LoanController {
     }
 
     @GetMapping(value = "/account/{accountId}", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<List<LoanResponse>> getByAccount(@PathVariable String accountId) {
-        return ResponseEntity.ok(loanService.getLoansByAccount(accountId));
+    public ResponseEntity<Page<LoanResponse>> getByAccount(
+            @PathVariable String accountId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return ResponseEntity.ok(loanService.getLoansByAccountPaged(accountId, PageRequest.of(Math.max(page, 0), safeSize)));
     }
 }

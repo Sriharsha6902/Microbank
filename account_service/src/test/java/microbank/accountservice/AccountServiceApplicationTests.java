@@ -1,48 +1,58 @@
 package microbank.accountservice;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import microbank.accountservice.controller.AccountController;
 import microbank.accountservice.dtos.AccountCreateRequest;
 import microbank.accountservice.dtos.AccountResponse;
 import microbank.accountservice.dtos.AccountUpdateRequest;
 import microbank.accountservice.dtos.BalanceUpdateRequest;
 import microbank.accountservice.entity.AccountEntity;
+import microbank.accountservice.entity.AccountStatus;
+import microbank.accountservice.entity.OutboxEventEntity;
 import microbank.accountservice.exceptions.AccountAlreadyExistsException;
 import microbank.accountservice.exceptions.AccountNotFoundException;
+import microbank.accountservice.exceptions.AccountUpdateException;
 import microbank.accountservice.exceptions.InsufficientBalanceException;
 import microbank.accountservice.repository.AccountRepo;
+import microbank.accountservice.repository.BalanceOperationRepo;
+import microbank.accountservice.repository.OutboxEventRepo;
 import microbank.accountservice.service.AccountServ;
 import microbank.accountservice.util.AccountUtils;
-import microbank.common.kafka.KafkaTopics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AccountServiceTests {
 
-    @Mock
-    private AccountRepo accountRepo;
-    @Mock
-    private KafkaTemplate<String, Object> kafkaTemplate;
+    @Mock private AccountRepo accountRepo;
+    @Mock private BalanceOperationRepo operationRepo;
+    @Mock private OutboxEventRepo outboxRepo;
 
     private AccountServ accountServ;
 
     @BeforeEach
     void setUp() {
-        accountServ = new AccountServ(accountRepo, new AccountUtils(7), kafkaTemplate);
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        accountServ = new AccountServ(accountRepo, operationRepo, outboxRepo, new AccountUtils(7), mapper);
     }
 
     @Test
-    void createAccountPersistsNormalizedBalanceAndEmitsEvent() {
+    void createAccountPersistsNormalizedBalanceAndQueuesOutbox() {
         when(accountRepo.findByEmail("alice@example.com")).thenReturn(Optional.empty());
         when(accountRepo.findByUsername("alice")).thenReturn(Optional.empty());
         when(accountRepo.save(any(AccountEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -54,7 +64,7 @@ class AccountServiceTests {
         assertTrue(res.success());
         assertTrue(res.accountId().startsWith("ACC"));
         assertEquals(new BigDecimal("250.5500"), res.balance());
-        verify(kafkaTemplate).send(eq(KafkaTopics.ACCOUNT_EVENTS), eq(res.accountId()), any());
+        verify(outboxRepo).save(any(OutboxEventEntity.class));
     }
 
     @Test
@@ -68,29 +78,57 @@ class AccountServiceTests {
     }
 
     @Test
-    void debitAndCreditUpdateBalanceWithScaleFour() {
+    void debitAndCreditAreIdempotentByReferenceId() {
         AccountEntity stored = AccountEntity.builder()
                 .accountId("ACC1").username("alice").firstName("Alice").lastName("Doe")
-                .contactNo("123").email("alice@example.com").balance(new BigDecimal("100.0000")).version(0L)
-                .build();
+                .contactNo("123").email("alice@example.com").balance(new BigDecimal("100.0000"))
+                .status(AccountStatus.ACTIVE).version(0L).build();
         when(accountRepo.findById("ACC1")).thenReturn(Optional.of(stored));
+        when(operationRepo.existsById("ref-1")).thenReturn(false).thenReturn(true);
         when(accountRepo.save(any(AccountEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        AccountResponse debited = accountServ.debitAccount("ACC1", new BalanceUpdateRequest(new BigDecimal("25.25"), "r1", "wd"));
-        assertEquals(new BigDecimal("74.7500"), debited.balance());
-
-        AccountResponse credited = accountServ.creditAccount("ACC1", new BalanceUpdateRequest(new BigDecimal("10.00"), "r2", "dep"));
-        assertEquals(new BigDecimal("84.7500"), credited.balance());
+        AccountResponse first = accountServ.debitAccount("ACC1", new BalanceUpdateRequest(new BigDecimal("25.25"), "ref-1", "wd"));
+        assertEquals(new BigDecimal("74.7500"), first.balance());
+        AccountResponse replay = accountServ.debitAccount("ACC1", new BalanceUpdateRequest(new BigDecimal("25.25"), "ref-1", "wd"));
+        assertEquals(new BigDecimal("74.7500"), replay.balance());
+        verify(accountRepo, times(1)).save(any());
     }
 
     @Test
-    void debitRejectsInsufficientBalance() {
-        AccountEntity stored = AccountEntity.builder()
-                .accountId("ACC1").balance(new BigDecimal("10.0000")).version(0L).build();
-        when(accountRepo.findById("ACC1")).thenReturn(Optional.of(stored));
+    void closeRejectsNonZeroBalanceAndSoftClosesWhenZero() {
+        AccountEntity nonZero = AccountEntity.builder()
+                .accountId("ACC1").balance(new BigDecimal("10.0000")).status(AccountStatus.ACTIVE).build();
+        when(accountRepo.findById("ACC1")).thenReturn(Optional.of(nonZero));
+        assertThrows(AccountUpdateException.class, () -> accountServ.deleteAccount("ACC1"));
 
+        nonZero.setBalance(new BigDecimal("0.0000"));
+        when(accountRepo.save(any(AccountEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        accountServ.deleteAccount("ACC1");
+        assertEquals(AccountStatus.CLOSED, nonZero.getStatus());
+        verify(accountRepo, never()).delete(any());
+    }
+
+    @Test
+    void debitRejectsInsufficientBalanceAndFrozenAccount() {
+        AccountEntity stored = AccountEntity.builder()
+                .accountId("ACC1").balance(new BigDecimal("10.0000")).status(AccountStatus.ACTIVE).version(0L).build();
+        when(accountRepo.findById("ACC1")).thenReturn(Optional.of(stored));
         assertThrows(InsufficientBalanceException.class,
                 () -> accountServ.debitAccount("ACC1", new BalanceUpdateRequest(new BigDecimal("50.00"), "r1", "wd")));
+
+        stored.setStatus(AccountStatus.FROZEN);
+        assertThrows(AccountUpdateException.class,
+                () -> accountServ.debitAccount("ACC1", new BalanceUpdateRequest(new BigDecimal("1.00"), "r2", "wd")));
+    }
+
+    @Test
+    void controllerEnforcesAccountOwnership() {
+        AccountController controller = new AccountController(accountServ);
+        AccountEntity bobAccount = AccountEntity.builder().accountId("ACC-BOB").username("bob").build();
+        when(accountRepo.findById("ACC-BOB")).thenReturn(Optional.of(bobAccount));
+
+        var alice = new UsernamePasswordAuthenticationToken("alice", null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        assertThrows(AccessDeniedException.class, () -> controller.getAccount("ACC-BOB", alice));
     }
 
     @Test
@@ -101,7 +139,8 @@ class AccountServiceTests {
     }
 
     @Test
-    void accountUtilsValidatesSnowflakeNodeId() {
+    void accountUtilsValidatesSnowflakeNodeIdAndSupportsAuto() {
         assertThrows(IllegalArgumentException.class, () -> new AccountUtils(3001));
+        assertDoesNotThrow(() -> new AccountUtils(-1));
     }
 }

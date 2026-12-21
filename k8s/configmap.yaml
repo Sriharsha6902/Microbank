@@ -6,9 +6,8 @@ metadata:
 data:
   SPRING_CLOUD_CONSUL_HOST: consul
   SPRING_CLOUD_CONSUL_PORT: "8500"
-  SPRING_CLOUD_CONFIG_URI: http://config-service:8888
   SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/microbank
-  SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/microbank
   ACCOUNT_SERVICE_URL: http://account-service:8081
   TRANSACTION_SERVICE_URL: http://transaction-service:8082
+  INTERNAL_AUTH_ENABLED: "true"
+  SNOWFLAKE_NODE_ID: "-1"

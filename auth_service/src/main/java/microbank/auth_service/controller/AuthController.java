@@ -7,6 +7,7 @@ import microbank.auth_service.dto.LoginRequest;
 import microbank.auth_service.dto.RefreshRequest;
 import microbank.auth_service.dto.RegisterRequest;
 import microbank.auth_service.service.AuthService;
+import microbank.common.tracing.TraceHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -39,5 +40,15 @@ public class AuthController {
     public ResponseEntity<Map<String, Boolean>> logout(@Valid @RequestBody RefreshRequest request) {
         authService.logout(request);
         return ResponseEntity.ok(Map.of("loggedOut", true));
+    }
+
+    @PostMapping(value = "/logout-all", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> logoutAll(
+            @RequestHeader(value = TraceHeaders.AUTHENTICATED_USER, required = false) String username) {
+        if (username == null || username.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required"));
+        }
+        int revoked = authService.logoutAll(username);
+        return ResponseEntity.ok(Map.of("loggedOutAll", true, "revokedSessions", revoked));
     }
 }

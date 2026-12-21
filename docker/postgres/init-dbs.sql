@@ -1,0 +1,8 @@
+CREATE DATABASE account_db;
+CREATE DATABASE transaction_db;
+CREATE DATABASE ledger_db;
+CREATE DATABASE notification_db;
+CREATE DATABASE loan_db;
+CREATE DATABASE auth_db;
+CREATE DATABASE saga_db;
+CREATE DATABASE fraud_db;

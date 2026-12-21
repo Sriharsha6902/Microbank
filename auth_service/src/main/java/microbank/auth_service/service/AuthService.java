@@ -93,6 +93,14 @@ public class AuthService {
         });
     }
 
+    @Transactional
+    public int logoutAll(String username) {
+        var active = sessionRepo.findByUsernameAndActiveTrue(username);
+        active.forEach(s -> s.setActive(false));
+        sessionRepo.saveAll(active);
+        return active.size();
+    }
+
     private AuthResponse issueSession(UserEntity user) {
         Instant now = Instant.now();
         String access = jwtTokenService.createAccessToken(user.getUsername(), user.getRoles());

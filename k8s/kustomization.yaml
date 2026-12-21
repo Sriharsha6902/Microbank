@@ -6,3 +6,4 @@ resources:
   - configmap.yaml
   - infrastructure.yaml
   - services.yaml
+  - ingress.yaml

@@ -6,12 +6,12 @@ import microbank.transaction_service.dto.TransactionResDto;
 import microbank.transaction_service.entity.TransactionEntity;
 import microbank.transaction_service.service.TransactionService;
 import microbank.transaction_service.util.TransactionUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RequestMapping("/transaction")
 @RequiredArgsConstructor
@@ -62,8 +62,12 @@ public class TransactionController {
     }
 
     @GetMapping(value = "/account/{accountId}", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<List<TransactionResDto>> getAccountTransactions(@PathVariable String accountId) {
-        return ResponseEntity.ok(transactionService.getByAccount(accountId));
+    public ResponseEntity<Page<TransactionResDto>> getAccountTransactions(
+            @PathVariable String accountId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return ResponseEntity.ok(transactionService.getByAccountPaged(accountId, PageRequest.of(Math.max(page, 0), safeSize)));
     }
 
     private TransactionEntity toEntity(TransactionReqDto dto, String queryKey, String headerKey) {

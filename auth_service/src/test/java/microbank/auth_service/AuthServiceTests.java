@@ -91,4 +91,17 @@ class AuthServiceTests {
         when(userRepo.findByUsername("alice")).thenReturn(Optional.of(stored));
         assertThrows(BadCredentialsException.class, () -> authService.login(new LoginRequest("alice", "wrong")));
     }
+
+    @Test
+    void logoutAllRevokesAllActiveSessions() {
+        SessionEntity s1 = SessionEntity.builder().sessionId("S1").username("alice").active(true).build();
+        SessionEntity s2 = SessionEntity.builder().sessionId("S2").username("alice").active(true).build();
+        when(sessionRepo.findByUsernameAndActiveTrue("alice")).thenReturn(java.util.List.of(s1, s2));
+
+        int revoked = authService.logoutAll("alice");
+        assertEquals(2, revoked);
+        assertFalse(s1.isActive());
+        assertFalse(s2.isActive());
+        verify(sessionRepo).saveAll(any());
+    }
 }

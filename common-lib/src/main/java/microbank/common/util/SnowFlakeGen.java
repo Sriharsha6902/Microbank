@@ -1,5 +1,7 @@
 package microbank.common.util;
 
+import java.util.UUID;
+
 public class SnowFlakeGen {
 
     private static final long EPOCH = 1735689600000L;
@@ -23,6 +25,20 @@ public class SnowFlakeGen {
             throw new IllegalArgumentException("nodeId must be between 0 and " + MAX_NODE_ID);
         }
         this.nodeId = nodeId;
+    }
+
+    /**
+     * Resolves a cluster-safe nodeId (0..1023). When configured <= -1, derives a stable hash
+     * from HOSTNAME (e.g. Kubernetes pod name) or a random UUID to prevent replica collisions.
+     */
+    public static long resolveNodeId(long configured, String hostOrPodId) {
+        if (configured >= 0) {
+            return configured;
+        }
+        String seed = (hostOrPodId == null || hostOrPodId.isBlank())
+                ? UUID.randomUUID().toString()
+                : hostOrPodId;
+        return Math.floorMod(seed.hashCode(), MAX_NODE_ID + 1);
     }
 
     public synchronized long createEntityId() {

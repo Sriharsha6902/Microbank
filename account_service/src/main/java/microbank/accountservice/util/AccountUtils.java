@@ -8,8 +8,9 @@ import org.springframework.stereotype.Component;
 public class AccountUtils {
     private final SnowFlakeGen snowFlakeGen;
 
-    public AccountUtils(@Value("${snowflake.node-id:1}") long nodeId) {
-        this.snowFlakeGen = new SnowFlakeGen(nodeId);
+    public AccountUtils(@Value("${snowflake.node-id:-1}") long nodeId) {
+        long resolved = SnowFlakeGen.resolveNodeId(nodeId, System.getenv("HOSTNAME"));
+        this.snowFlakeGen = new SnowFlakeGen(resolved);
     }
 
     public String createAccountId() {

@@ -1,23 +1,26 @@
 package microbank.transaction_service.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import microbank.common.events.TransactionCompletedEvent;
 import microbank.common.kafka.KafkaTopics;
 import microbank.common.util.MoneyUtils;
 import microbank.transaction_service.client.AccountServiceClient;
 import microbank.transaction_service.dto.TransactionResDto;
+import microbank.transaction_service.entity.OutboxEventEntity;
 import microbank.transaction_service.entity.TransactionEntity;
 import microbank.transaction_service.enums.TransactionStatus;
 import microbank.transaction_service.enums.TransactionType;
 import microbank.transaction_service.exceptions.TransactionCreationException;
 import microbank.transaction_service.exceptions.TransactionProcessingException;
+import microbank.transaction_service.repository.OutboxEventRepo;
 import microbank.transaction_service.repository.TransactionRepo;
 import microbank.transaction_service.util.TransactionUtils;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -29,11 +32,12 @@ import java.util.UUID;
 @Service
 public class TransactionService {
     private final TransactionRepo transactionRepo;
+    private final OutboxEventRepo outboxRepo;
     private final TransactionUtils transactionUtils;
     private final AccountServiceClient accountClient;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final ObjectMapper objectMapper;
+    private final TransactionTemplate txTemplate;
 
-    @Transactional
     public TransactionResDto createTransaction(TransactionEntity tx) {
         Optional<TransactionEntity> existing = findExistingByIdempotencyKey(tx.getIdempotencyKey());
         if (existing.isPresent()) {
@@ -41,14 +45,18 @@ public class TransactionService {
         }
         try {
             tx.setAmount(MoneyUtils.requirePositive(tx.getAmount()));
-            tx.setStatus(TransactionStatus.PENDING);
-            return transactionUtils.mapFromEntity(transactionRepo.save(tx));
+            if (tx.getStatus() == null) {
+                tx.setStatus(TransactionStatus.PENDING);
+            }
+            return transactionUtils.mapFromEntity(saveShortTx(tx));
         } catch (Exception e) {
             throw new TransactionCreationException(e.getMessage());
         }
     }
 
-    @Transactional
+    /**
+     * Intentionally NOT @Transactional so database connections are NOT held open across HTTP calls.
+     */
     public TransactionResDto transferAmount(TransactionEntity tx) {
         Optional<TransactionEntity> existing = findExistingByIdempotencyKey(tx.getIdempotencyKey());
         if (existing.isPresent()) {
@@ -64,30 +72,31 @@ public class TransactionService {
         BigDecimal amount = MoneyUtils.requirePositive(tx.getAmount());
         tx.setAmount(amount);
         tx.setStatus(TransactionStatus.PENDING);
-        transactionRepo.save(tx);
+        saveShortTx(tx);
 
         boolean debited = false;
         try {
             accountClient.debit(tx.getFromAccountId(), amount, tx.getTransactionId(), tx.getDescription());
             debited = true;
             accountClient.credit(tx.getToAccountId(), amount, tx.getTransactionId(), tx.getDescription());
-            return completeAndPublish(tx, TransactionStatus.SUCCESS, null);
+            String email = accountClient.fetchAccountEmail(tx.getFromAccountId());
+            return completeAndEnqueue(tx, TransactionStatus.SUCCESS, null, email);
         } catch (Exception ex) {
+            String email = accountClient.fetchAccountEmail(tx.getFromAccountId());
             if (debited) {
                 try {
                     accountClient.credit(tx.getFromAccountId(), amount, tx.getTransactionId() + "-REV", "Compensation refund");
-                    completeAndPublish(tx, TransactionStatus.REVERSED, ex.getMessage());
+                    completeAndEnqueue(tx, TransactionStatus.REVERSED, ex.getMessage(), email);
                 } catch (Exception compEx) {
-                    completeAndPublish(tx, TransactionStatus.FAILED, "Credit & compensation failed: " + compEx.getMessage());
+                    completeAndEnqueue(tx, TransactionStatus.FAILED, "Credit & compensation failed: " + compEx.getMessage(), email);
                 }
             } else {
-                completeAndPublish(tx, TransactionStatus.FAILED, ex.getMessage());
+                completeAndEnqueue(tx, TransactionStatus.FAILED, ex.getMessage(), email);
             }
             throw new TransactionProcessingException("Transfer failed: " + ex.getMessage());
         }
     }
 
-    @Transactional
     public TransactionResDto withdrawAmount(TransactionEntity tx) {
         Optional<TransactionEntity> existing = findExistingByIdempotencyKey(tx.getIdempotencyKey());
         if (existing.isPresent()) {
@@ -98,18 +107,19 @@ public class TransactionService {
         BigDecimal amount = MoneyUtils.requirePositive(tx.getAmount());
         tx.setAmount(amount);
         tx.setStatus(TransactionStatus.PENDING);
-        transactionRepo.save(tx);
+        saveShortTx(tx);
 
         try {
             accountClient.debit(tx.getFromAccountId(), amount, tx.getTransactionId(), tx.getDescription());
-            return completeAndPublish(tx, TransactionStatus.SUCCESS, null);
+            String email = accountClient.fetchAccountEmail(tx.getFromAccountId());
+            return completeAndEnqueue(tx, TransactionStatus.SUCCESS, null, email);
         } catch (Exception ex) {
-            completeAndPublish(tx, TransactionStatus.FAILED, ex.getMessage());
+            String email = accountClient.fetchAccountEmail(tx.getFromAccountId());
+            completeAndEnqueue(tx, TransactionStatus.FAILED, ex.getMessage(), email);
             throw new TransactionProcessingException("Withdrawal failed: " + ex.getMessage());
         }
     }
 
-    @Transactional
     public TransactionResDto depositAmount(TransactionEntity tx) {
         Optional<TransactionEntity> existing = findExistingByIdempotencyKey(tx.getIdempotencyKey());
         if (existing.isPresent()) {
@@ -120,35 +130,38 @@ public class TransactionService {
         BigDecimal amount = MoneyUtils.requirePositive(tx.getAmount());
         tx.setAmount(amount);
         tx.setStatus(TransactionStatus.PENDING);
-        transactionRepo.save(tx);
+        saveShortTx(tx);
 
         try {
             accountClient.credit(tx.getToAccountId(), amount, tx.getTransactionId(), tx.getDescription());
-            return completeAndPublish(tx, TransactionStatus.SUCCESS, null);
+            String email = accountClient.fetchAccountEmail(tx.getToAccountId());
+            return completeAndEnqueue(tx, TransactionStatus.SUCCESS, null, email);
         } catch (Exception ex) {
-            completeAndPublish(tx, TransactionStatus.FAILED, ex.getMessage());
+            String email = accountClient.fetchAccountEmail(tx.getToAccountId());
+            completeAndEnqueue(tx, TransactionStatus.FAILED, ex.getMessage(), email);
             throw new TransactionProcessingException("Deposit failed: " + ex.getMessage());
         }
     }
 
-    @Transactional(readOnly = true)
     public TransactionResDto getTransaction(String transactionId) {
         TransactionEntity entity = transactionRepo.findById(transactionId)
                 .orElseThrow(() -> new TransactionCreationException("Transaction not found: " + transactionId));
         return transactionUtils.mapFromEntity(entity);
     }
 
-    @Transactional(readOnly = true)
     public List<TransactionResDto> getByAccount(String accountId) {
         return transactionRepo.findByFromAccountIdOrToAccountId(accountId, accountId).stream()
                 .map(transactionUtils::mapFromEntity)
                 .toList();
     }
 
+    public Page<TransactionResDto> getByAccountPaged(String accountId, Pageable pageable) {
+        return transactionRepo.findByFromAccountIdOrToAccountId(accountId, accountId, pageable)
+                .map(transactionUtils::mapFromEntity);
+    }
+
     private Optional<TransactionEntity> findExistingByIdempotencyKey(String key) {
-        if (key == null || key.isBlank()) {
-            return Optional.empty();
-        }
+        if (key == null || key.isBlank()) return Optional.empty();
         return transactionRepo.findByIdempotencyKey(key);
     }
 
@@ -158,37 +171,56 @@ public class TransactionService {
         }
     }
 
-    private TransactionResDto completeAndPublish(TransactionEntity tx, TransactionStatus status, String failureReason) {
+    private TransactionEntity saveShortTx(TransactionEntity tx) {
+        if (txTemplate != null) {
+            return txTemplate.execute(status -> transactionRepo.save(tx));
+        }
+        return transactionRepo.save(tx);
+    }
+
+    private TransactionResDto completeAndEnqueue(TransactionEntity tx, TransactionStatus status,
+                                                 String failureReason, String email) {
         Instant now = Instant.now();
         tx.setStatus(status);
         tx.setProcessedAt(now);
         tx.setFailureReason(failureReason);
-        TransactionEntity saved = transactionRepo.save(tx);
 
-        TransactionCompletedEvent event = new TransactionCompletedEvent(
-                UUID.randomUUID().toString(),
-                saved.getTransactionId(),
-                saved.getTransactionCode(),
-                saved.getTransactionType().name(),
-                saved.getStatus().name(),
-                saved.getFromAccountId(),
-                saved.getToAccountId(),
-                saved.getAmount(),
-                saved.getDescription(),
-                null,
-                now
-        );
+        Runnable work = () -> {
+            TransactionEntity saved = transactionRepo.save(tx);
+            String eventId = UUID.randomUUID().toString();
+            TransactionCompletedEvent event = new TransactionCompletedEvent(
+                    eventId,
+                    saved.getTransactionId(),
+                    saved.getTransactionCode(),
+                    saved.getTransactionType().name(),
+                    saved.getStatus().name(),
+                    saved.getFromAccountId(),
+                    saved.getToAccountId(),
+                    saved.getAmount(),
+                    saved.getDescription(),
+                    email,
+                    now
+            );
+            try {
+                outboxRepo.save(OutboxEventEntity.builder()
+                        .eventId(eventId)
+                        .topic(KafkaTopics.TRANSACTION_EVENTS)
+                        .eventKey(saved.getTransactionId())
+                        .eventType("TRANSACTION_" + saved.getStatus().name())
+                        .payloadJson(objectMapper.writeValueAsString(event))
+                        .published(false)
+                        .createdAt(now)
+                        .build());
+            } catch (JsonProcessingException ex) {
+                throw new IllegalStateException("Failed to serialize tx outbox event", ex);
+            }
+        };
 
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    kafkaTemplate.send(KafkaTopics.TRANSACTION_EVENTS, saved.getTransactionId(), event);
-                }
-            });
+        if (txTemplate != null) {
+            txTemplate.executeWithoutResult(s -> work.run());
         } else {
-            kafkaTemplate.send(KafkaTopics.TRANSACTION_EVENTS, saved.getTransactionId(), event);
+            work.run();
         }
-        return transactionUtils.mapFromEntity(saved);
+        return transactionUtils.mapFromEntity(tx);
     }
 }

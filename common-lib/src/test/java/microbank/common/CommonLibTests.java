@@ -7,6 +7,7 @@ import microbank.common.events.LedgerEvent;
 import microbank.common.events.LoanEvent;
 import microbank.common.events.TransactionCompletedEvent;
 import microbank.common.kafka.KafkaTopics;
+import microbank.common.security.InternalAuthSigner;
 import microbank.common.util.MoneyUtils;
 import microbank.common.util.SnowFlakeGen;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,11 +32,30 @@ class CommonLibTests {
     }
 
     @Test
-    void snowFlakeGenRejectsInvalidNodeId() {
+    void snowFlakeGenRejectsInvalidNodeIdAndDerivesFromHost() {
         assertThrows(IllegalArgumentException.class, () -> new SnowFlakeGen(-1));
         assertThrows(IllegalArgumentException.class, () -> new SnowFlakeGen(SnowFlakeGen.MAX_NODE_ID + 1));
         assertDoesNotThrow(() -> new SnowFlakeGen(0));
         assertDoesNotThrow(() -> new SnowFlakeGen(SnowFlakeGen.MAX_NODE_ID));
+        long a = SnowFlakeGen.resolveNodeId(-1, "account-service-pod-0");
+        long b = SnowFlakeGen.resolveNodeId(-1, "account-service-pod-1");
+        assertTrue(a >= 0 && a <= SnowFlakeGen.MAX_NODE_ID);
+        assertTrue(b >= 0 && b <= SnowFlakeGen.MAX_NODE_ID);
+        assertNotEquals(a, b);
+    }
+
+    @Test
+    void internalAuthSignerVerifiesAndRejectsTampering() {
+        InternalAuthSigner signer = new InternalAuthSigner(InternalAuthSigner.DEV_SECRET);
+        String token = signer.sign("alice", "ROLE_USER", "gateway-service");
+        Optional<InternalAuthSigner.Principal> ok = signer.verify(token);
+        assertTrue(ok.isPresent());
+        assertEquals("alice", ok.get().username());
+        assertTrue(ok.get().hasRole("ROLE_USER"));
+        assertFalse(ok.get().isAdmin());
+        assertTrue(signer.verify(token + "x").isEmpty());
+        InternalAuthSigner wrong = new InternalAuthSigner("different-secret-key-at-least-32-bytes-long!!!");
+        assertTrue(wrong.verify(token).isEmpty());
     }
 
     @Test
@@ -63,7 +84,7 @@ class CommonLibTests {
         LedgerEvent ledgerEvent = new LedgerEvent("e3", "LDG1", "TX1", "ACC1", "DEBIT",
                 MoneyUtils.normalize(new BigDecimal("25.5")), "rent", "a@b.com", now);
         LoanEvent loanEvent = new LoanEvent("e4", "LOAN_CREATED", "LN1", "ACC1",
-                MoneyUtils.normalize(new BigDecimal("1000")), "PENDING", now);
+                MoneyUtils.normalize(new BigDecimal("1000")), "PENDING", "a@b.com", now);
         FraudAlertEvent fraudEvent = new FraudAlertEvent("e5", "TX1", "ACC1", "ACC2",
                 MoneyUtils.normalize(new BigDecimal("25.5")), 10, "LOW_RISK", false, now);
 
@@ -71,6 +92,7 @@ class CommonLibTests {
         assertEquals("TX1", txEvent.transactionId());
         assertEquals("DEBIT", ledgerEvent.entryType());
         assertEquals("LN1", loanEvent.loanId());
+        assertEquals("a@b.com", loanEvent.email());
         assertFalse(fraudEvent.flagged());
     }
 }

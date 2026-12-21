@@ -1,0 +1,5 @@
+microbank:
+  jwt:
+    secret: ${JWT_SECRET}
+  internal-auth:
+    secret: ${INTERNAL_AUTH_SECRET}

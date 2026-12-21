@@ -9,11 +9,13 @@ spring:
       host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
       port: ${SPRING_CLOUD_CONSUL_PORT:8500}
     config:
+      username: ${CONFIG_SERVER_USER:admin}
+      password: ${CONFIG_SERVER_PASSWORD:change-me}
       discovery:
         enabled: true
         service-id: config-service
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/microbank}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/ledger_db}
     hikari:
       driver-class-name: org.postgresql.Driver
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
@@ -31,6 +33,11 @@ spring:
     consumer:
       group-id: ledger-service
 
+microbank:
+  internal-auth:
+    enabled: ${INTERNAL_AUTH_ENABLED:true}
+    secret: ${INTERNAL_AUTH_SECRET:microbank-dev-internal-secret-must-be-at-least-32-bytes}
+
 server:
   port: ${SERVER_PORT:8085}
 
@@ -44,4 +51,4 @@ management:
       access: read_only
 
 snowflake:
-  node-id: ${SNOWFLAKE_NODE_ID:5}
+  node-id: ${SNOWFLAKE_NODE_ID:-1}

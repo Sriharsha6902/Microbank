@@ -16,8 +16,9 @@ import java.util.UUID;
 public class TransactionUtils {
     private final SnowFlakeGen snowFlakeGen;
 
-    public TransactionUtils(@Value("${snowflake.node-id:2}") long nodeId) {
-        this.snowFlakeGen = new SnowFlakeGen(nodeId);
+    public TransactionUtils(@Value("${snowflake.node-id:-1}") long nodeId) {
+        long resolved = SnowFlakeGen.resolveNodeId(nodeId, System.getenv("HOSTNAME"));
+        this.snowFlakeGen = new SnowFlakeGen(resolved);
     }
 
     public String generateTransactionId() {

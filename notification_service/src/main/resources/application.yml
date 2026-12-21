@@ -24,12 +24,14 @@ spring:
       host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
       port: ${SPRING_CLOUD_CONSUL_PORT:8500}
     config:
+      username: ${CONFIG_SERVER_USER:admin}
+      password: ${CONFIG_SERVER_PASSWORD:change-me}
       discovery:
         enabled: true
         service-id: config-service
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/microbank}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/notification_db}
     hikari:
       driver-class-name: org.postgresql.Driver
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
@@ -46,9 +48,6 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: notification-service
-      properties:
-        spring.json.trusted.packages: microbank.common.kafka,microbank.common.events
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
 
 server:
   port: ${SERVER_PORT:8083}

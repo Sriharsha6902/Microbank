@@ -4,7 +4,9 @@ import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
+@EnableScheduling
 @SpringBootApplication(scanBasePackages = {"microbank"})
 public class TransactionServiceApplication {
 
@@ -16,5 +18,4 @@ public class TransactionServiceApplication {
     public NewTopic transactionTopic() {
         return new NewTopic("transaction-events", 1, (short) 1);
     }
-
 }

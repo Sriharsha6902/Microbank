@@ -1,27 +1,31 @@
 package microbank.accountservice.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import microbank.accountservice.dtos.AccountCreateRequest;
 import microbank.accountservice.dtos.AccountResponse;
 import microbank.accountservice.dtos.AccountUpdateRequest;
 import microbank.accountservice.dtos.BalanceUpdateRequest;
 import microbank.accountservice.entity.AccountEntity;
+import microbank.accountservice.entity.AccountStatus;
+import microbank.accountservice.entity.BalanceOperationEntity;
+import microbank.accountservice.entity.OutboxEventEntity;
 import microbank.accountservice.exceptions.AccountAlreadyExistsException;
 import microbank.accountservice.exceptions.AccountNotFoundException;
 import microbank.accountservice.exceptions.AccountUpdateException;
 import microbank.accountservice.exceptions.InsufficientBalanceException;
 import microbank.accountservice.repository.AccountRepo;
+import microbank.accountservice.repository.BalanceOperationRepo;
+import microbank.accountservice.repository.OutboxEventRepo;
 import microbank.accountservice.util.AccountUtils;
 import microbank.common.enums.CommonEnums;
 import microbank.common.events.AccountEvent;
 import microbank.common.kafka.KafkaTopics;
 import microbank.common.util.MoneyUtils;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -31,8 +35,10 @@ import java.util.UUID;
 @Service
 public class AccountServ {
     private final AccountRepo accountRepo;
+    private final BalanceOperationRepo operationRepo;
+    private final OutboxEventRepo outboxRepo;
     private final AccountUtils accountUtils;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final ObjectMapper objectMapper;
 
     @Transactional
     public AccountResponse createAccount(AccountCreateRequest req) {
@@ -56,11 +62,12 @@ public class AccountServ {
                 .alternateContactNo(req.alternateContactNo())
                 .email(req.email())
                 .balance(opening)
+                .status(AccountStatus.ACTIVE)
                 .build();
 
         try {
             AccountEntity saved = accountRepo.save(entity);
-            publishAfterCommit(CommonEnums.ACCOUNT_CREATED.getValue(), saved);
+            enqueueOutbox(CommonEnums.ACCOUNT_CREATED.getValue(), saved);
             return toResponse(saved, "Account Created");
         } catch (DataIntegrityViolationException ex) {
             throw new AccountAlreadyExistsException("Account already exists with the supplied email or username");
@@ -70,6 +77,7 @@ public class AccountServ {
     @Transactional
     public AccountResponse updateAccount(String accountId, AccountUpdateRequest req) {
         AccountEntity existing = findEntity(accountId);
+        requireActive(existing);
         if (req.firstName() != null) existing.setFirstName(req.firstName());
         if (req.lastName() != null) existing.setLastName(req.lastName());
         if (req.contactNo() != null) existing.setContactNo(req.contactNo());
@@ -78,7 +86,7 @@ public class AccountServ {
 
         try {
             AccountEntity saved = accountRepo.save(existing);
-            publishAfterCommit(CommonEnums.ACCOUNT_UPDATED.getValue(), saved);
+            enqueueOutbox(CommonEnums.ACCOUNT_UPDATED.getValue(), saved);
             return toResponse(saved, "Account Updated");
         } catch (DataIntegrityViolationException ex) {
             throw new AccountUpdateException("Cannot update account with the given details");
@@ -88,9 +96,16 @@ public class AccountServ {
     @Transactional
     public AccountResponse deleteAccount(String accountId) {
         AccountEntity existing = findEntity(accountId);
-        accountRepo.delete(existing);
-        publishAfterCommit(CommonEnums.ACCOUNT_DELETED.getValue(), existing);
-        return toResponse(existing, "Account Deleted");
+        if (existing.getStatus() == AccountStatus.CLOSED) {
+            return toResponse(existing, "Account Already Closed");
+        }
+        if (existing.getBalance().compareTo(BigDecimal.ZERO) != 0) {
+            throw new AccountUpdateException("Cannot close account with non-zero balance: " + existing.getBalance());
+        }
+        existing.setStatus(AccountStatus.CLOSED);
+        AccountEntity saved = accountRepo.save(existing);
+        enqueueOutbox(CommonEnums.ACCOUNT_DELETED.getValue(), saved);
+        return toResponse(saved, "Account Closed");
     }
 
     @Transactional(readOnly = true)
@@ -101,26 +116,60 @@ public class AccountServ {
     @Transactional
     public AccountResponse debitAccount(String accountId, BalanceUpdateRequest req) {
         AccountEntity existing = findEntity(accountId);
+        if (req.referenceId() != null && !req.referenceId().isBlank() && operationRepo.existsById(req.referenceId())) {
+            return toResponse(existing, "Account Debit Already Processed");
+        }
+        requireActive(existing);
         BigDecimal delta = MoneyUtils.requirePositive(req.amount());
         BigDecimal current = MoneyUtils.requireNonNegative(existing.getBalance());
         if (current.compareTo(delta) < 0) {
             throw new InsufficientBalanceException("Insufficient balance for account " + accountId);
         }
         existing.setBalance(MoneyUtils.normalize(current.subtract(delta)));
+        recordOperation(req.referenceId(), accountId, "DEBIT", delta);
         AccountEntity saved = accountRepo.save(existing);
-        publishAfterCommit(CommonEnums.ACCOUNT_DEBITED.getValue(), saved);
+        enqueueOutbox(CommonEnums.ACCOUNT_DEBITED.getValue(), saved);
         return toResponse(saved, "Account Debited");
     }
 
     @Transactional
     public AccountResponse creditAccount(String accountId, BalanceUpdateRequest req) {
         AccountEntity existing = findEntity(accountId);
+        if (req.referenceId() != null && !req.referenceId().isBlank() && operationRepo.existsById(req.referenceId())) {
+            return toResponse(existing, "Account Credit Already Processed");
+        }
+        requireActive(existing);
         BigDecimal delta = MoneyUtils.requirePositive(req.amount());
         BigDecimal current = MoneyUtils.requireNonNegative(existing.getBalance());
         existing.setBalance(MoneyUtils.normalize(current.add(delta)));
+        recordOperation(req.referenceId(), accountId, "CREDIT", delta);
         AccountEntity saved = accountRepo.save(existing);
-        publishAfterCommit(CommonEnums.ACCOUNT_CREDITED.getValue(), saved);
+        enqueueOutbox(CommonEnums.ACCOUNT_CREDITED.getValue(), saved);
         return toResponse(saved, "Account Credited");
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isOwnedBy(String accountId, String username) {
+        return accountRepo.findById(accountId)
+                .map(a -> a.getUsername().equals(username))
+                .orElse(true); // let handler return 404 for unknown account
+    }
+
+    private void recordOperation(String refId, String accountId, String type, BigDecimal amount) {
+        if (refId == null || refId.isBlank()) return;
+        operationRepo.save(BalanceOperationEntity.builder()
+                .referenceId(refId)
+                .accountId(accountId)
+                .operationType(type)
+                .amount(amount)
+                .createdAt(Instant.now())
+                .build());
+    }
+
+    private void requireActive(AccountEntity account) {
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new AccountUpdateException("Account is not active: " + account.getStatus());
+        }
     }
 
     private AccountEntity findEntity(String accountId) {
@@ -128,25 +177,30 @@ public class AccountServ {
                 .orElseThrow(() -> new AccountNotFoundException("Account not found: " + accountId));
     }
 
-    private void publishAfterCommit(String eventType, AccountEntity account) {
+    private void enqueueOutbox(String eventType, AccountEntity account) {
+        String eventId = UUID.randomUUID().toString();
+        Instant now = Instant.now();
         AccountEvent event = new AccountEvent(
-                UUID.randomUUID().toString(),
+                eventId,
                 eventType,
                 account.getAccountId(),
                 account.getUsername(),
                 account.getEmail(),
                 account.getFirstName() + " " + account.getLastName(),
-                Instant.now()
+                now
         );
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    kafkaTemplate.send(KafkaTopics.ACCOUNT_EVENTS, account.getAccountId(), event);
-                }
-            });
-        } else {
-            kafkaTemplate.send(KafkaTopics.ACCOUNT_EVENTS, account.getAccountId(), event);
+        try {
+            outboxRepo.save(OutboxEventEntity.builder()
+                    .eventId(eventId)
+                    .topic(KafkaTopics.ACCOUNT_EVENTS)
+                    .eventKey(account.getAccountId())
+                    .eventType(eventType)
+                    .payloadJson(objectMapper.writeValueAsString(event))
+                    .published(false)
+                    .createdAt(now)
+                    .build());
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize outbox event", ex);
         }
     }
 

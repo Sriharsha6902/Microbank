@@ -13,3 +13,17 @@ CREATE TABLE IF NOT EXISTS transactions (
     description        VARCHAR(500),
     failure_reason     VARCHAR(500)
 );
+
+CREATE TABLE IF NOT EXISTS outbox_events (
+    event_id     VARCHAR(64)  PRIMARY KEY,
+    topic        VARCHAR(64)  NOT NULL,
+    event_key    VARCHAR(128) NOT NULL,
+    event_type   VARCHAR(64)  NOT NULL,
+    payload_json TEXT         NOT NULL,
+    published    BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_at   TIMESTAMPTZ  NOT NULL,
+    published_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_tx_from_to ON transactions (from_account_id, to_account_id);
+CREATE INDEX IF NOT EXISTS idx_tx_outbox_unpublished ON outbox_events (published, created_at);

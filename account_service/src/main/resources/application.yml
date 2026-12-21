@@ -23,7 +23,7 @@ spring:
       mode: always
       schema-locations: classpath:db/schema.sql
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/microbank}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/account_db}
     hikari:
       driver-class-name: org.postgresql.Driver
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
@@ -32,6 +32,11 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: account-service
+
+microbank:
+  internal-auth:
+    enabled: ${INTERNAL_AUTH_ENABLED:true}
+    secret: ${INTERNAL_AUTH_SECRET:microbank-dev-internal-secret-must-be-at-least-32-bytes}
 
 server:
   port: ${SERVER_PORT:8081}
@@ -46,4 +51,4 @@ management:
       access: read_only
 
 snowflake:
-  node-id: ${SNOWFLAKE_NODE_ID:1}
+  node-id: ${SNOWFLAKE_NODE_ID:-1}

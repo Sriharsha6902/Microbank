@@ -1,22 +1,26 @@
 package microbank.loan_analytics_service.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import microbank.common.enums.CommonEnums;
 import microbank.common.events.LoanEvent;
 import microbank.common.kafka.KafkaTopics;
 import microbank.common.util.MoneyUtils;
 import microbank.common.util.SnowFlakeGen;
+import microbank.loan_analytics_service.client.LoanAccountClient;
 import microbank.loan_analytics_service.dto.LoanApplyRequest;
 import microbank.loan_analytics_service.dto.LoanRepaymentRequest;
 import microbank.loan_analytics_service.dto.LoanResponse;
 import microbank.loan_analytics_service.entity.LoanEntity;
+import microbank.loan_analytics_service.entity.OutboxEventEntity;
 import microbank.loan_analytics_service.enums.LoanStatus;
 import microbank.loan_analytics_service.repository.LoanRepo;
+import microbank.loan_analytics_service.repository.OutboxEventRepo;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -28,15 +32,21 @@ import java.util.UUID;
 @Service
 public class LoanService {
     private final LoanRepo loanRepo;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final OutboxEventRepo outboxRepo;
+    private final LoanAccountClient accountClient;
+    private final ObjectMapper objectMapper;
     private final SnowFlakeGen idGen;
 
     public LoanService(LoanRepo loanRepo,
-                       KafkaTemplate<String, Object> kafkaTemplate,
-                       @Value("${snowflake.node-id:4}") long nodeId) {
+                       OutboxEventRepo outboxRepo,
+                       LoanAccountClient accountClient,
+                       ObjectMapper objectMapper,
+                       @Value("${snowflake.node-id:-1}") long nodeId) {
         this.loanRepo = loanRepo;
-        this.kafkaTemplate = kafkaTemplate;
-        this.idGen = new SnowFlakeGen(nodeId);
+        this.outboxRepo = outboxRepo;
+        this.accountClient = accountClient;
+        this.objectMapper = objectMapper;
+        this.idGen = new SnowFlakeGen(SnowFlakeGen.resolveNodeId(nodeId, System.getenv("HOSTNAME")));
     }
 
     @Transactional
@@ -46,7 +56,7 @@ public class LoanService {
         BigDecimal emi = calculateMonthlyEmi(principal, rate, req.tenureMonths());
         Instant now = Instant.now();
 
-        LoanEntity entity = LoanEntity.builder()
+        LoanEntity saved = loanRepo.save(LoanEntity.builder()
                 .loanId("LN-" + idGen.createEntityId())
                 .accountId(req.accountId())
                 .principalAmount(principal)
@@ -57,10 +67,8 @@ public class LoanService {
                 .status(LoanStatus.PENDING)
                 .createdAt(now)
                 .updatedAt(now)
-                .build();
-
-        LoanEntity saved = loanRepo.save(entity);
-        publishAfterCommit(CommonEnums.LOAN_CREATED.getValue(), saved, principal);
+                .build());
+        enqueueOutbox(CommonEnums.LOAN_CREATED.getValue(), saved, principal, accountClient.fetchEmail(saved.getAccountId()));
         return toResponse(saved);
     }
 
@@ -81,10 +89,13 @@ public class LoanService {
         if (loan.getStatus() != LoanStatus.APPROVED) {
             throw new IllegalStateException("Only APPROVED loans can be disbursed");
         }
+        accountClient.credit(loan.getAccountId(), loan.getPrincipalAmount(), loan.getLoanId() + "-DISB",
+                "Loan disbursement " + loan.getLoanId());
         loan.setStatus(LoanStatus.DISBURSED);
         loan.setUpdatedAt(Instant.now());
         LoanEntity saved = loanRepo.save(loan);
-        publishAfterCommit(CommonEnums.LOAN_DISBURSED.getValue(), saved, saved.getPrincipalAmount());
+        enqueueOutbox(CommonEnums.LOAN_DISBURSED.getValue(), saved, saved.getPrincipalAmount(),
+                accountClient.fetchEmail(saved.getAccountId()));
         return toResponse(saved);
     }
 
@@ -95,8 +106,13 @@ public class LoanService {
             throw new IllegalStateException("Only DISBURSED loans can accept repayments");
         }
         BigDecimal payment = MoneyUtils.requirePositive(req.amount());
+        if (payment.compareTo(loan.getOutstandingBalance()) > 0) {
+            throw new IllegalArgumentException("Repayment exceeds outstanding balance: " + loan.getOutstandingBalance());
+        }
+        String paymentRef = loan.getLoanId() + "-REP-" + UUID.randomUUID();
+        accountClient.debit(loan.getAccountId(), payment, paymentRef, "Loan repayment " + loan.getLoanId());
         BigDecimal remaining = MoneyUtils.normalize(loan.getOutstandingBalance().subtract(payment));
-        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+        if (remaining.compareTo(BigDecimal.ZERO) == 0) {
             loan.setOutstandingBalance(MoneyUtils.ZERO);
             loan.setStatus(LoanStatus.REPAID);
         } else {
@@ -104,7 +120,7 @@ public class LoanService {
         }
         loan.setUpdatedAt(Instant.now());
         LoanEntity saved = loanRepo.save(loan);
-        publishAfterCommit(CommonEnums.LOAN_REPAID.getValue(), saved, payment);
+        enqueueOutbox(CommonEnums.LOAN_REPAID.getValue(), saved, payment, accountClient.fetchEmail(saved.getAccountId()));
         return toResponse(saved);
     }
 
@@ -116,6 +132,11 @@ public class LoanService {
     @Transactional(readOnly = true)
     public List<LoanResponse> getLoansByAccount(String accountId) {
         return loanRepo.findByAccountIdOrderByCreatedAtDesc(accountId).stream().map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LoanResponse> getLoansByAccountPaged(String accountId, Pageable pageable) {
+        return loanRepo.findByAccountIdOrderByCreatedAtDesc(accountId, pageable).map(this::toResponse);
     }
 
     public BigDecimal calculateMonthlyEmi(BigDecimal principal, BigDecimal annualRatePercent, int tenureMonths) {
@@ -139,33 +160,29 @@ public class LoanService {
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + loanId));
     }
 
-    private void publishAfterCommit(String eventType, LoanEntity loan, BigDecimal amount) {
-        LoanEvent event = new LoanEvent(
-                UUID.randomUUID().toString(),
-                eventType,
-                loan.getLoanId(),
-                loan.getAccountId(),
-                amount,
-                loan.getStatus().name(),
-                Instant.now()
-        );
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    kafkaTemplate.send(KafkaTopics.LOAN_EVENTS, loan.getLoanId(), event);
-                }
-            });
-        } else {
-            kafkaTemplate.send(KafkaTopics.LOAN_EVENTS, loan.getLoanId(), event);
+    private void enqueueOutbox(String eventType, LoanEntity loan, BigDecimal amount, String email) {
+        String eventId = UUID.randomUUID().toString();
+        Instant now = Instant.now();
+        LoanEvent event = new LoanEvent(eventId, eventType, loan.getLoanId(), loan.getAccountId(),
+                amount, loan.getStatus().name(), email, now);
+        try {
+            outboxRepo.save(OutboxEventEntity.builder()
+                    .eventId(eventId)
+                    .topic(KafkaTopics.LOAN_EVENTS)
+                    .eventKey(loan.getLoanId())
+                    .eventType(eventType)
+                    .payloadJson(objectMapper.writeValueAsString(event))
+                    .published(false)
+                    .createdAt(now)
+                    .build());
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize loan outbox event", ex);
         }
     }
 
     private LoanResponse toResponse(LoanEntity l) {
-        return new LoanResponse(
-                l.getLoanId(), l.getAccountId(), l.getPrincipalAmount(), l.getOutstandingBalance(),
+        return new LoanResponse(l.getLoanId(), l.getAccountId(), l.getPrincipalAmount(), l.getOutstandingBalance(),
                 l.getAnnualInterestRate(), l.getTenureMonths(), l.getMonthlyEmi(),
-                l.getStatus(), l.getCreatedAt(), l.getUpdatedAt()
-        );
+                l.getStatus(), l.getCreatedAt(), l.getUpdatedAt());
     }
 }

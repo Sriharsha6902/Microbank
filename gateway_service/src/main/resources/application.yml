@@ -7,7 +7,7 @@ spring:
   config:
     import: "optional:configserver:"
   r2dbc:
-    url: ${SPRING_R2DBC_URL:r2dbc:postgresql://localhost:5432/microbank}
+    url: ${SPRING_R2DBC_URL:r2dbc:postgresql://localhost:5432/auth_db}
     username: ${SPRING_R2DBC_USERNAME:postgres}
     password: ${POSTGRES_PASS:postgres}
   cloud:
@@ -17,6 +17,8 @@ spring:
       discovery:
         service-name: gateway-service
     config:
+      username: ${CONFIG_SERVER_USER:admin}
+      password: ${CONFIG_SERVER_PASSWORD:change-me}
       discovery:
         enabled: true
         service-id: config-service
@@ -25,8 +27,7 @@ spring:
         webflux:
           discovery:
             locator:
-              enabled: true
-              lower-case-service-id: true
+              enabled: false
           routes:
             - id: auth-service
               uri: lb://auth-service
@@ -62,6 +63,8 @@ microbank:
     enabled: false
   jwt:
     secret: ${JWT_SECRET:microbank-dev-secret-key-must-be-at-least-32-bytes-long}
+  internal-auth:
+    secret: ${INTERNAL_AUTH_SECRET:microbank-dev-internal-secret-must-be-at-least-32-bytes}
 
 management:
   endpoints:

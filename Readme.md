@@ -77,9 +77,9 @@ retries.
 ### Event-Driven Architecture
 
 Kafka enables loose coupling and asynchronous processing.
--   Transaction → Ledger
--   Transaction → Notification
--   Transaction → Fraud Analysis (`fraud-events`)
+-   Transaction â†’ Ledger
+-   Transaction â†’ Notification
+-   Transaction â†’ Fraud Analysis (`fraud-events`)
 
 ### Concurrency
 
@@ -96,19 +96,19 @@ IO-bound operations.
 ## Project Structure
 
 microbanking-application\
-├── common-lib\
-├── config_service\
-├── auth_service\
-├── account_service\
-├── transaction_service\
-├── ledger_service\
-├── notification_service\
-├── loan_service\
-├── orchestrator_service\
-├── fraud_service\
-├── gateway_service\
-├── k8s\
-└── prometheus\
+â”œâ”€â”€ common-lib\
+â”œâ”€â”€ config_service\
+â”œâ”€â”€ auth_service\
+â”œâ”€â”€ account_service\
+â”œâ”€â”€ transaction_service\
+â”œâ”€â”€ ledger_service\
+â”œâ”€â”€ notification_service\
+â”œâ”€â”€ loan_service\
+â”œâ”€â”€ orchestrator_service\
+â”œâ”€â”€ fraud_service\
+â”œâ”€â”€ gateway_service\
+â”œâ”€â”€ k8s\
+â””â”€â”€ prometheus\
 
 ------------------------------------------------------------------------
 
@@ -129,13 +129,13 @@ microbanking-application\
 
 ## API Flow Example
 
-1.  Client → API Gateway
+1.  Client â†’ API Gateway
 2.  Orchestrator Service initiates Saga
 3.  Transaction Service processes debit/credit
 4.  Account Service updates balances
 5.  Events published via Kafka
 6.  Ledger + Notification services consume
-7.  On failure → Orchestrator triggers compensation
+7.  On failure â†’ Orchestrator triggers compensation
 
 ------------------------------------------------------------------------
 
@@ -153,7 +153,7 @@ microbanking-application\
 
 -   [ ] ML-based fraud detection (rule-based `fraud-service` scoring implemented; ML model integration next)
 -   [ ] Full OpenTelemetry/Zipkin distributed tracing export (`X-Correlation-Id` propagation implemented at Gateway; tracing bridge dependency requires online download)
--   [x] Kubernetes deployment manifests (`k8s/` Kustomize manifests added)
+-   [x] Kubernetes deployment manifests (`k8s/` Kustomize manifests with probes, resource limits, PVC, and TLS Ingress)
 
 ------------------------------------------------------------------------
 

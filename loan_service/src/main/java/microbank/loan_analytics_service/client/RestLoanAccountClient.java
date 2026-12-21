@@ -1,0 +1,70 @@
+package microbank.loan_analytics_service.client;
+
+import microbank.common.security.InternalAuthSigner;
+import microbank.common.tracing.TraceHeaders;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.Map;
+
+@Component
+public class RestLoanAccountClient implements LoanAccountClient {
+    private final RestClient restClient;
+    private final InternalAuthSigner signer;
+
+    public RestLoanAccountClient(
+            @Value("${microbank.services.account-url:http://localhost:8081}") String accountUrl,
+            @Value("${microbank.internal-auth.secret:" + InternalAuthSigner.DEV_SECRET + "}") String internalSecret) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        this.restClient = RestClient.builder().baseUrl(accountUrl).requestFactory(factory).build();
+        this.signer = new InternalAuthSigner(internalSecret);
+    }
+
+    @Override
+    public void credit(String accountId, BigDecimal amount, String referenceId, String description) {
+        restClient.post()
+                .uri("/account/{id}/credit", accountId)
+                .header(TraceHeaders.INTERNAL_AUTH, serviceToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("amount", amount, "referenceId", referenceId, "description", description))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    @Override
+    public void debit(String accountId, BigDecimal amount, String referenceId, String description) {
+        restClient.post()
+                .uri("/account/{id}/debit", accountId)
+                .header(TraceHeaders.INTERNAL_AUTH, serviceToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("amount", amount, "referenceId", referenceId, "description", description))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public String fetchEmail(String accountId) {
+        try {
+            Map<String, Object> body = restClient.get()
+                    .uri("/account/{id}", accountId)
+                    .header(TraceHeaders.INTERNAL_AUTH, serviceToken())
+                    .retrieve()
+                    .body(Map.class);
+            return body == null ? null : (String) body.get("email");
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private String serviceToken() {
+        return signer.sign("loan-analytics-service", "ROLE_INTERNAL_SERVICE", "loan-analytics-service");
+    }
+}

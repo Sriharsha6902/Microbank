@@ -6,28 +6,32 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: gateway-service
+    matchLabels: { app: gateway-service }
   template:
     metadata:
-      labels:
-        app: gateway-service
+      labels: { app: gateway-service }
     spec:
       containers:
         - name: gateway-service
           image: microbank/gateway-service:latest
-          ports:
-            - containerPort: 8080
+          ports: [{ containerPort: 8080 }]
+          env:
+            - { name: SPRING_R2DBC_URL, value: "r2dbc:postgresql://postgres:5432/auth_db" }
+            - { name: SPRING_PROFILES_ACTIVE, value: "prod" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
           readinessProbe:
-            httpGet:
-              path: /actuator/health
-              port: 8080
+            httpGet: { path: /actuator/health, port: 8080 }
             initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8080 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -35,12 +39,8 @@ metadata:
   name: gateway-service
   namespace: microbank
 spec:
-  type: LoadBalancer
-  selector:
-    app: gateway-service
-  ports:
-    - port: 8080
-      targetPort: 8080
+  selector: { app: gateway-service }
+  ports: [{ port: 8080, targetPort: 8080 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -50,23 +50,29 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: config-service
+    matchLabels: { app: config-service }
   template:
     metadata:
-      labels:
-        app: config-service
+      labels: { app: config-service }
     spec:
       containers:
         - name: config-service
           image: microbank/config-service:latest
-          ports:
-            - containerPort: 8888
+          ports: [{ containerPort: 8888 }]
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8888 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8888 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -74,11 +80,8 @@ metadata:
   name: config-service
   namespace: microbank
 spec:
-  selector:
-    app: config-service
-  ports:
-    - port: 8888
-      targetPort: 8888
+  selector: { app: config-service }
+  ports: [{ port: 8888, targetPort: 8888 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -88,26 +91,31 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: account-service
+    matchLabels: { app: account-service }
   template:
     metadata:
-      labels:
-        app: account-service
+      labels: { app: account-service }
     spec:
       containers:
         - name: account-service
           image: microbank/account-service:latest
-          ports:
-            - containerPort: 8081
+          ports: [{ containerPort: 8081 }]
           env:
-            - name: SNOWFLAKE_NODE_ID
-              value: "1"
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/account_db" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8081 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8081 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -115,11 +123,8 @@ metadata:
   name: account-service
   namespace: microbank
 spec:
-  selector:
-    app: account-service
-  ports:
-    - port: 8081
-      targetPort: 8081
+  selector: { app: account-service }
+  ports: [{ port: 8081, targetPort: 8081 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -129,26 +134,31 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: transaction-service
+    matchLabels: { app: transaction-service }
   template:
     metadata:
-      labels:
-        app: transaction-service
+      labels: { app: transaction-service }
     spec:
       containers:
         - name: transaction-service
           image: microbank/transaction-service:latest
-          ports:
-            - containerPort: 8082
+          ports: [{ containerPort: 8082 }]
           env:
-            - name: SNOWFLAKE_NODE_ID
-              value: "2"
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/transaction_db" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8082 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8082 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -156,11 +166,8 @@ metadata:
   name: transaction-service
   namespace: microbank
 spec:
-  selector:
-    app: transaction-service
-  ports:
-    - port: 8082
-      targetPort: 8082
+  selector: { app: transaction-service }
+  ports: [{ port: 8082, targetPort: 8082 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -170,23 +177,31 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: notification-service
+    matchLabels: { app: notification-service }
   template:
     metadata:
-      labels:
-        app: notification-service
+      labels: { app: notification-service }
     spec:
       containers:
         - name: notification-service
           image: microbank/notification-service:latest
-          ports:
-            - containerPort: 8083
+          ports: [{ containerPort: 8083 }]
+          env:
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/notification_db" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8083 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8083 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -194,11 +209,8 @@ metadata:
   name: notification-service
   namespace: microbank
 spec:
-  selector:
-    app: notification-service
-  ports:
-    - port: 8083
-      targetPort: 8083
+  selector: { app: notification-service }
+  ports: [{ port: 8083, targetPort: 8083 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -208,26 +220,31 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: loan-analytics-service
+    matchLabels: { app: loan-analytics-service }
   template:
     metadata:
-      labels:
-        app: loan-analytics-service
+      labels: { app: loan-analytics-service }
     spec:
       containers:
         - name: loan-analytics-service
           image: microbank/loan-analytics-service:latest
-          ports:
-            - containerPort: 8084
+          ports: [{ containerPort: 8084 }]
           env:
-            - name: SNOWFLAKE_NODE_ID
-              value: "4"
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/loan_db" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8084 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8084 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -235,11 +252,8 @@ metadata:
   name: loan-analytics-service
   namespace: microbank
 spec:
-  selector:
-    app: loan-analytics-service
-  ports:
-    - port: 8084
-      targetPort: 8084
+  selector: { app: loan-analytics-service }
+  ports: [{ port: 8084, targetPort: 8084 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -249,26 +263,31 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: ledger-service
+    matchLabels: { app: ledger-service }
   template:
     metadata:
-      labels:
-        app: ledger-service
+      labels: { app: ledger-service }
     spec:
       containers:
         - name: ledger-service
           image: microbank/ledger-service:latest
-          ports:
-            - containerPort: 8085
+          ports: [{ containerPort: 8085 }]
           env:
-            - name: SNOWFLAKE_NODE_ID
-              value: "5"
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/ledger_db" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8085 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8085 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -276,11 +295,8 @@ metadata:
   name: ledger-service
   namespace: microbank
 spec:
-  selector:
-    app: ledger-service
-  ports:
-    - port: 8085
-      targetPort: 8085
+  selector: { app: ledger-service }
+  ports: [{ port: 8085, targetPort: 8085 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -290,23 +306,31 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: orchestrator-service
+    matchLabels: { app: orchestrator-service }
   template:
     metadata:
-      labels:
-        app: orchestrator-service
+      labels: { app: orchestrator-service }
     spec:
       containers:
         - name: orchestrator-service
           image: microbank/orchestrator-service:latest
-          ports:
-            - containerPort: 8086
+          ports: [{ containerPort: 8086 }]
+          env:
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/saga_db" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8086 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8086 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -314,11 +338,8 @@ metadata:
   name: orchestrator-service
   namespace: microbank
 spec:
-  selector:
-    app: orchestrator-service
-  ports:
-    - port: 8086
-      targetPort: 8086
+  selector: { app: orchestrator-service }
+  ports: [{ port: 8086, targetPort: 8086 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -328,23 +349,32 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: auth-service
+    matchLabels: { app: auth-service }
   template:
     metadata:
-      labels:
-        app: auth-service
+      labels: { app: auth-service }
     spec:
       containers:
         - name: auth-service
           image: microbank/auth-service:latest
-          ports:
-            - containerPort: 8087
+          ports: [{ containerPort: 8087 }]
+          env:
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/auth_db" }
+            - { name: SPRING_PROFILES_ACTIVE, value: "prod" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8087 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8087 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -352,11 +382,8 @@ metadata:
   name: auth-service
   namespace: microbank
 spec:
-  selector:
-    app: auth-service
-  ports:
-    - port: 8087
-      targetPort: 8087
+  selector: { app: auth-service }
+  ports: [{ port: 8087, targetPort: 8087 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -366,23 +393,31 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: fraud-service
+    matchLabels: { app: fraud-service }
   template:
     metadata:
-      labels:
-        app: fraud-service
+      labels: { app: fraud-service }
     spec:
       containers:
         - name: fraud-service
           image: microbank/fraud-service:latest
-          ports:
-            - containerPort: 8088
+          ports: [{ containerPort: 8088 }]
+          env:
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/fraud_db" }
           envFrom:
-            - configMapRef:
-                name: microbank-config
-            - secretRef:
-                name: microbank-secrets
+            - { configMapRef: { name: microbank-config } }
+            - { secretRef: { name: microbank-secrets } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8088 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8088 }
+            initialDelaySeconds: 45
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
@@ -390,8 +425,5 @@ metadata:
   name: fraud-service
   namespace: microbank
 spec:
-  selector:
-    app: fraud-service
-  ports:
-    - port: 8088
-      targetPort: 8088
+  selector: { app: fraud-service }
+  ports: [{ port: 8088, targetPort: 8088 }]
