@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="MicroBank">
+  <defs>
+    <linearGradient id="mb-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#0b1220"/>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="none" stroke="url(#mb-grad)" stroke-width="3"/>
+  <path d="M18 43V23l14 11 14-11v20" fill="none" stroke="url(#mb-grad)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="18" r="3" fill="#38bdf8"/>
+  <line x1="18" y1="48" x2="46" y2="48" stroke="#10b981" stroke-width="3" stroke-linecap="round"/>
+</svg>

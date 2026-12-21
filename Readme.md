@@ -1,5 +1,10 @@
 # MicroBank -- Distributed Microservices Banking System
 
+[![Live Docs](https://img.shields.io/badge/Live%20Docs-Architecture%20Showcase-0ea5e9?logo=githubpages&logoColor=white)](https://sriharsha6902.github.io/Microbank/)
+[![Roadmap](https://img.shields.io/badge/Roadmap-4%20Phases-10b981)](./ROADMAP.md)
+
+> **Interactive Architecture Showcase:** [https://sriharsha6902.github.io/Microbank/](https://sriharsha6902.github.io/Microbank/) (served from `docs/` via GitHub Pages)
+
 ## Overview
 
 MicroBank is a distributed microservices-based banking system designed

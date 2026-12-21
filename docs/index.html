@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MicroBank — Distributed Microservices Banking Architecture</title>
+  <meta name="description" content="Architecture showcase, service catalog, Kafka event flows, OpenTelemetry tracing, 1,000 req/sec consistency testing, and roadmap for MicroBank (Java 21, Spring Boot 3.5, Spring Cloud 2025).">
+  <meta property="og:title" content="MicroBank — Distributed Microservices Banking System">
+  <meta property="og:description" content="Zero-trust Spring Boot microservices banking platform with Saga orchestration, Transactional Outbox, Kafka 4.0 KRaft, Zipkin tracing, ML fraud scoring, and open-model load testing.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://sriharsha6902.github.io/Microbank/">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="#overview">
+        <img src="assets/favicon.svg" alt="MicroBank logo">
+        <span>MicroBank</span>
+      </a>
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links" id="navLinks">
+          <li><a href="#architecture">Architecture</a></li>
+          <li><a href="#engineering">Engineering</a></li>
+          <li><a href="#pipelines">Routes &amp; Events</a></li>
+          <li><a href="#load-testing">Load Testing</a></li>
+          <li><a href="#quickstart">Quick Start</a></li>
+          <li><a href="#roadmap">Roadmap</a></li>
+          <li><a href="#docs-hub">Docs</a></li>
+        </ul>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch to light mode">Light mode</button>
+        <button class="icon-btn menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero" id="overview">
+      <div class="container">
+        <span class="eyebrow">Java 21 &middot; Spring Boot 3.5 &middot; Spring Cloud 2025</span>
+        <h1>Distributed Microservices Banking System</h1>
+        <p class="hero-lead">
+          MicroBank models real-world financial workflows with database-per-service isolation, zero-trust HMAC internal authentication, Saga orchestration, Transactional Outbox publishing over Kafka 4.0 KRaft, OpenTelemetry/Zipkin distributed tracing, embedded ML fraud scoring, and an isolated virtual-thread load and consistency harness.
+        </p>
+
+        <div class="pill-row" aria-label="Technology stack">
+          <span class="pill">Java 21</span>
+          <span class="pill">Spring Boot 3.5.6</span>
+          <span class="pill">Spring Cloud 2025.0.0</span>
+          <span class="pill">Consul 1.21</span>
+          <span class="pill">Kafka 4.0 KRaft</span>
+          <span class="pill">PostgreSQL 17</span>
+          <span class="pill">Resilience4j</span>
+          <span class="pill">OpenTelemetry / Zipkin</span>
+          <span class="pill">Prometheus &amp; Grafana</span>
+          <span class="pill">Docker &amp; Kustomize</span>
+        </div>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#architecture">Explore Architecture</a>
+          <a class="btn btn-secondary" href="#quickstart">Quick Start</a>
+          <a class="btn btn-secondary" href="#roadmap">Roadmap</a>
+          <a class="btn btn-secondary" href="https://github.com/Sriharsha6902/Microbank" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+        </div>
+
+        <div class="stats-grid" aria-label="Verified repository metrics">
+          <div class="stat-card">
+            <div class="stat-value">11</div>
+            <div class="stat-label">Gradle modules in root build (+ isolated <code>load-test/</code>)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">8</div>
+            <div class="stat-label">Isolated PostgreSQL databases (<code>init-dbs.sql</code>)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">5 + DLT</div>
+            <div class="stat-label">Kafka domain topics with retry &amp; <code>*.DLT</code> recovery</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">7</div>
+            <div class="stat-label">Gateway <code>lb://</code> routes behind JWT + HMAC auth</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">5</div>
+            <div class="stat-label">Exact <code>BigDecimal</code> load-test invariants</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture & Service Catalog -->
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">System Topology</div>
+          <h2>Interactive Architecture &amp; Service Catalog</h2>
+          <p>
+            All external traffic enters through <code>gateway-service</code> (:8080), which validates JWTs, strips spoofed identity headers, signs <code>X-Internal-Auth</code>, and routes via Consul discovery. Domain writes emit events via Transactional Outbox to Kafka 4.0 KRaft, while OpenTelemetry exports spans to Zipkin.
+          </p>
+        </div>
+
+        <div class="diagram-card">
+          <div class="diagram-caption">
+            <span><strong>End-to-end topology</strong> (derived from <code>docker-compose.yaml</code>, <code>application.yml</code>, and <code>KafkaTopics.java</code>)</span>
+            <span>Switches automatically with Dark / Light theme</span>
+          </div>
+          <div class="mermaid" id="archDiagram" role="img" aria-label="MicroBank architecture flowchart">
+            <pre class="mermaid-fallback">Loading architecture diagram...</pre>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input class="search-input" id="serviceSearch" type="search" placeholder="Search services, ports, DBs, or Kafka topics..." aria-label="Search microservices catalog">
+          <div class="chip-group" id="serviceFilters" role="group" aria-label="Filter modules by category">
+            <button class="chip active" type="button" data-category="All">All (12)</button>
+            <button class="chip" type="button" data-category="Core Banking">Core Banking</button>
+            <button class="chip" type="button" data-category="Platform / Infra">Platform / Infra</button>
+            <button class="chip" type="button" data-category="Event / Async">Event / Async</button>
+            <button class="chip" type="button" data-category="Shared Lib">Shared Lib</button>
+            <button class="chip" type="button" data-category="Testing">Testing</button>
+          </div>
+        </div>
+
+        <div class="card-grid" id="serviceGrid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Engineering Highlights -->
+    <section class="section section-alt" id="engineering">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Architecture Principles</div>
+          <h2>Engineering &amp; Consistency Highlights</h2>
+          <p>Core design invariants implemented across the shared library and individual Spring Boot services.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <h3>Exact <code>BigDecimal</code> Precision</h3>
+            <p>All monetary fields use <code>BigDecimal</code> (PostgreSQL <code>NUMERIC(19,4)</code>, explicit scale 4, <code>RoundingMode.HALF_EVEN</code>) across services, ledger legs, loan EMI math, and load-test assertions — never floating-point.</p>
+          </article>
+          <article class="card">
+            <h3>Idempotent Mutations &amp; Transfers</h3>
+            <p><code>account-service</code> deduplicates debits and credits via <code>balance_operations</code> keyed by <code>referenceId</code>. Transfers and Sagas honor <code>Idempotency-Key</code> so retried requests never double-charge.</p>
+          </article>
+          <article class="card">
+            <h3>Transactional Outbox &amp; DLT</h3>
+            <p>Domain events commit atomically to <code>outbox_events</code> alongside business state and are relayed via <code>OutboxRelay</code>. Consumers wrap <code>JsonDeserializer</code> with <code>ErrorHandlingDeserializer</code>, 3x fixed backoff, and <code>*.DLT</code> dead-letter topics.</p>
+          </article>
+          <article class="card">
+            <h3>Zero-Trust Internal Auth</h3>
+            <p><code>AuthHeaderPropagationFilter</code> strips client-supplied <code>X-Authenticated-*</code> and <code>X-Internal-*</code> headers, signs verified principals with HMAC-SHA256 (<code>InternalAuthSigner</code>), and downstream <code>InternalAuthFilter</code> enforces ownership and RBAC.</p>
+          </article>
+          <article class="card">
+            <h3>Distributed Tracing &amp; Correlation</h3>
+            <p><code>micrometer-tracing-bridge-otel</code> and <code>opentelemetry-exporter-zipkin</code> propagate W3C <code>traceparent</code> across WebFlux, observed <code>RestClient.Builder</code>, and Kafka producers/consumers. <code>X-Correlation-Id</code> binds into MDC logs and echoes on HTTP responses.</p>
+          </article>
+          <article class="card">
+            <h3>Resilience &amp; Concurrency</h3>
+            <p><code>orchestrator-service</code> wraps remote calls in Resilience4j <code>circuitBreaker</code> and <code>retry</code> (<code>transferSaga</code>) with 2s/5s timeouts. Services use short DB transaction boundaries, optimistic locking, Snowflake IDs (auto node-ID), and Java 21 virtual threads.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- API Gateway Routes & Event Pipeline -->
+    <section class="section" id="pipelines">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Request &amp; Event Tracing</div>
+          <h2>API Gateway Routes &amp; Event Pipeline</h2>
+          <p>Exact routes from <code>gateway_service/src/main/resources/application.yml</code>, authentication flow, and Kafka topic topology from <code>KafkaTopics.java</code>.</p>
+        </div>
+
+        <div id="pipelineTabs">
+          <div class="tabs" role="tablist" aria-label="Routes and event pipeline tabs">
+            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="tab-routes">Gateway Routes (7)</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="tab-auth">Auth &amp; Transfer Flow</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="tab-kafka">Kafka Topics (5 + DLT)</button>
+          </div>
+
+          <div class="tab-panel active" id="tab-routes" role="tabpanel">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Route ID</th>
+                    <th>Path Predicate</th>
+                    <th>Target URI</th>
+                    <th>Port</th>
+                    <th>Auth Policy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>auth-service</code></td><td><code>/auth/**</code></td><td><code>lb://auth-service</code></td><td>8087</td><td>Public at Gateway (register/login/refresh/logout)</td></tr>
+                  <tr><td><code>account-service</code></td><td><code>/account/**</code></td><td><code>lb://account-service</code></td><td>8081</td><td>JWT + HMAC + ownership / internal role</td></tr>
+                  <tr><td><code>transaction-service</code></td><td><code>/transaction/**</code></td><td><code>lb://transaction-service</code></td><td>8082</td><td>JWT + HMAC internal auth</td></tr>
+                  <tr><td><code>ledger-service</code></td><td><code>/ledger/**</code></td><td><code>lb://ledger-service</code></td><td>8085</td><td>JWT + HMAC internal auth</td></tr>
+                  <tr><td><code>loan-analytics-service</code></td><td><code>/loan/**</code></td><td><code>lb://loan-analytics-service</code></td><td>8084</td><td>JWT + HMAC (<code>ROLE_ADMIN</code> / internal for approve &amp; disburse)</td></tr>
+                  <tr><td><code>orchestrator-service</code></td><td><code>/saga/**</code></td><td><code>lb://orchestrator-service</code></td><td>8086</td><td>JWT + HMAC internal auth</td></tr>
+                  <tr><td><code>fraud-service</code></td><td><code>/fraud/**</code></td><td><code>lb://fraud-service</code></td><td>8088</td><td>JWT + HMAC (<code>ROLE_ADMIN</code> / internal service)</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p style="font-size:0.84rem;color:var(--text-muted);margin-top:0.8rem;">
+              <code>discovery.locator.enabled</code> is explicitly <code>false</code> so services cannot be bypassed via unconfigured discovery paths. <code>notification-service</code> (:8083) is event-driven only and exposes no Gateway HTTP route.
+            </p>
+          </div>
+
+          <div class="tab-panel" id="tab-auth" role="tabpanel">
+            <ol class="step-list">
+              <li class="step-item">
+                <div class="step-num">1</div>
+                <div>
+                  <h4>Authenticate via <code>auth-service</code></h4>
+                  <p>Client calls <code>POST /auth/register</code> or <code>POST /auth/login</code>. BCrypt verifies credentials and returns a JWT access token plus a rotating refresh token stored in <code>auth_db</code>. <code>POST /auth/logout-all</code> revokes all active sessions.</p>
+                </div>
+              </li>
+              <li class="step-item">
+                <div class="step-num">2</div>
+                <div>
+                  <h4>Verify &amp; Sign at <code>gateway-service</code></h4>
+                  <p><code>JwtAuthManager</code> validates the access token (rejecting refresh tokens). <code>AuthHeaderPropagationFilter</code> strips inbound identity headers, attaches HMAC-signed <code>X-Internal-Auth</code>, forwards W3C <code>traceparent</code>, and echoes <code>X-Correlation-Id</code> on the response.</p>
+                </div>
+              </li>
+              <li class="step-item">
+                <div class="step-num">3</div>
+                <div>
+                  <h4>Execute Transfer (Transaction or Saga)</h4>
+                  <p>Clients call <code>POST /transaction/transfer</code> or <code>POST /saga/transfer</code> with <code>Idempotency-Key</code>. Downstream <code>InternalAuthFilter</code> validates the HMAC signature before debiting and crediting <code>account-service</code> with signed <code>ROLE_INTERNAL_SERVICE</code> calls and compensating rollback on failure.</p>
+                </div>
+              </li>
+              <li class="step-item">
+                <div class="step-num">4</div>
+                <div>
+                  <h4>Commit Outbox &amp; Fan Out via Kafka</h4>
+                  <p><code>outbox_events</code> rows commit atomically with business state and relay asynchronously to <code>transaction-events</code>. <code>ledger-service</code> posts double-entry legs, <code>fraud-service</code> runs ML logistic regression scoring, and <code>notification-service</code> dispatches HTML-escaped email alerts.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <div class="tab-panel" id="tab-kafka" role="tabpanel">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Topic</th>
+                    <th>Producer(s)</th>
+                    <th>Publish Mode</th>
+                    <th>Consumer Group(s)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>account-events</code></td>
+                    <td><code>account-service</code></td>
+                    <td>Transactional Outbox</td>
+                    <td><code>notification-service</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>transaction-events</code></td>
+                    <td><code>transaction-service</code>, <code>orchestrator-service</code></td>
+                    <td>Transactional Outbox</td>
+                    <td><code>ledger-service</code>, <code>fraud-service</code>, <code>notification-service</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>ledger-events</code></td>
+                    <td><code>ledger-service</code></td>
+                    <td>Transactional Outbox</td>
+                    <td><code>notification-service</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>loan-events</code></td>
+                    <td><code>loan-analytics-service</code></td>
+                    <td>Transactional Outbox</td>
+                    <td><code>ledger-service</code>, <code>notification-service</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>fraud-events</code></td>
+                    <td><code>fraud-service</code> (flagged only)</td>
+                    <td>Direct <code>KafkaTemplate</code></td>
+                    <td><code>notification-service</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p style="font-size:0.84rem;color:var(--text-muted);margin-top:0.8rem;">
+              Producer configs enforce <code>acks=all</code> and <code>enable.idempotence=true</code>. Consumers use <code>ErrorHandlingDeserializer</code>, <code>DefaultErrorHandler</code> with <code>FixedBackOff(1000ms, 3)</code>, and <code>DeadLetterPublishingRecoverer</code> routing unrecoverable messages to <code>&lt;topic&gt;.DLT</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Load & Consistency Testing -->
+    <section class="section section-alt" id="load-testing">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Verification Harness</div>
+          <h2>1,000 req/sec Architecture &amp; Consistency Testing</h2>
+          <p>Isolated JDK 21 <code>HttpClient</code> + Virtual Threads module (<code>load-test/</code>) using open-model deadline pacing to avoid coordinated omission — zero extra CLI installs needed on Windows 11.</p>
+        </div>
+
+        <div class="callout">
+          <strong>Benchmark status:</strong> No live Docker Compose throughput/latency report exists in <code>load-test/build/reports/</code> yet. Module unit tests (<code>LoadTestModuleTest</code>) pass against an in-memory mock HTTP server. Run the <code>smoke</code> or <code>target</code> profiles locally to capture real measurements — no synthetic RPS numbers are displayed here.
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Setting</th>
+                <th><code>smoke</code> profile</th>
+                <th><code>target</code> profile</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Target RPS</td><td>50 req/sec</td><td>1,000 req/sec</td></tr>
+              <tr><td>Ramp-up / Sustain</td><td>3s / 15s</td><td>15s / 60s</td></tr>
+              <tr><td>Seeded Accounts (Hot Bias)</td><td>10 accounts (2 hot, 50% bias)</td><td>50 accounts (5 hot, 50% bias)</td></tr>
+              <tr><td>Initial Balance per Account</td><td><code>100000.0000</code></td><td><code>1000000.0000</code></td></tr>
+              <tr><td>Traffic Mix</td><td>40% reads / 60% transfers (10% duplicate replays)</td><td>40% reads / 60% transfers (10% duplicate replays)</td></tr>
+              <tr><td>Settling Window / Timeout</td><td>30s / 5,000 ms</td><td>60s / 5,000 ms</td></tr>
+              <tr><td>W3C Trace Flag</td><td><code>01</code> (sampled for Zipkin)</td><td><code>00</code> (low overhead; pair with <code>TRACING_SAMPLING_PROBABILITY=0.05</code>)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="invariant-grid">
+          <article class="card">
+            <span class="badge badge-done">Invariant 1</span>
+            <h3><code>MONEY_CONSERVATION</code></h3>
+            <p>Sum of all seeded account balances before == after with exact <code>BigDecimal</code> precision (scale 4).</p>
+          </article>
+          <article class="card">
+            <span class="badge badge-done">Invariant 2</span>
+            <h3><code>NO_NEGATIVE_BALANCES</code></h3>
+            <p>Every seeded account finishes with balance <code>&gt;= 0.0000</code> (zero overdraft violations).</p>
+          </article>
+          <article class="card">
+            <span class="badge badge-done">Invariant 3</span>
+            <h3><code>IDEMPOTENCY</code></h3>
+            <p>Per-account balances match expected deltas reconstructed strictly from unique committed <code>Idempotency-Key</code>s.</p>
+          </article>
+          <article class="card">
+            <span class="badge badge-done">Invariant 4</span>
+            <h3><code>LEDGER_EVENTUAL_CONSISTENCY</code></h3>
+            <p>Polls <code>GET /ledger/account/{id}</code> until ledger entry delta equals <code>2 * uniqueCommittedTransfers</code>.</p>
+          </article>
+          <article class="card">
+            <span class="badge badge-done">Invariant 5</span>
+            <h3><code>HEADER_PROPAGATION</code></h3>
+            <p>Verifies <code>X-Correlation-Id</code> echoes verbatim on every response while sending valid W3C <code>traceparent</code>.</p>
+          </article>
+        </div>
+
+        <p style="font-size:0.88rem;color:var(--text-muted);margin:0;">
+          <strong>16 GB RAM tuning notes:</strong> When running all 10 services plus infra locally, tune container heap caps (<code>-Xmx384m</code>–<code>-Xmx512m</code>), <code>SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE</code>, Kafka partition counts, <code>TRACING_SAMPLING_PROBABILITY=0.05</code>, and WSL2 memory limits in <code>%USERPROFILE%\.wslconfig</code>.
+        </p>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section class="section" id="quickstart">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Local Operations</div>
+          <h2>Quick Start (Windows 11 PowerShell)</h2>
+          <p>Run the full stack via Docker Compose, build/test single Gradle modules within a 16 GB RAM budget, or execute the smoke and 1,000 req/sec load tests.</p>
+        </div>
+
+        <div id="quickstartTabs">
+          <div class="tabs" role="tablist" aria-label="Quick start command tabs">
+            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="qs-docker">Docker Compose</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="qs-gradle">Single-Module Gradle</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="qs-load">Smoke &amp; Load Test</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="qs-obs">Observability UIs</button>
+          </div>
+
+          <div class="tab-panel active" id="qs-docker" role="tabpanel">
+            <div class="code-block">
+              <div class="code-header"><span>PowerShell &mdash; Configure env &amp; start stack</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre><code>Copy-Item .env.example .env
+docker compose up -d
+docker compose ps</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header"><span>PowerShell &mdash; Verify core health endpoints</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre><code>curl.exe -sf http://localhost:8080/actuator/health
+curl.exe -sf http://localhost:8087/actuator/health
+curl.exe -sf http://localhost:8081/actuator/health
+curl.exe -sf http://localhost:8082/actuator/health
+curl.exe -sf http://localhost:8085/actuator/health
+curl.exe -sf http://localhost:9411/health</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header"><span>PowerShell &mdash; Stop stack</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre><code>docker compose down</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="qs-gradle" role="tabpanel">
+            <div class="code-block">
+              <div class="code-header"><span>PowerShell &mdash; Set JDK 21 &amp; test one module at a time</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre><code>$env:JAVA_HOME = "C:\Users\Sriharsha\.jdks\graalvm-jdk-21.0.7"
+.\gradlew.bat :common-lib:test --no-daemon
+.\gradlew.bat :account_service:test --no-daemon
+.\gradlew.bat :fraud_service:test --no-daemon
+.\gradlew.bat :gateway_service:test --no-daemon</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header"><span>PowerShell &mdash; Validate Docker Compose YAML</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre><code>docker compose config --quiet</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="qs-load" role="tabpanel">
+            <div class="code-block">
+              <div class="code-header"><span>PowerShell &mdash; Unit tests (no Docker needed)</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre><code>$env:JAVA_HOME = "C:\Users\Sriharsha\.jdks\graalvm-jdk-21.0.7"
+.\gradlew.bat -p load-test test --no-daemon</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header"><span>PowerShell &mdash; Smoke profile (50 req/sec, 15s + 3s ramp)</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre><code>.\gradlew.bat -p load-test run --no-daemon -Pargs="--profile smoke --base-url http://localhost:8080"</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header"><span>PowerShell &mdash; Target profile (1,000 req/sec, reduced sampling)</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre><code>$env:TRACING_SAMPLING_PROBABILITY = "0.05"
+docker compose up -d
+.\gradlew.bat -p load-test run --no-daemon -Pargs="--profile target --base-url http://localhost:8080 --trace-flag 00"</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="qs-obs" role="tabpanel">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Component</th>
+                    <th>Local URL</th>
+                    <th>Purpose</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td>API Gateway</td><td><code>http://localhost:8080</code></td><td>Edge routing &amp; Actuator health/prometheus</td></tr>
+                  <tr><td>Consul</td><td><code>http://localhost:8500</code></td><td>Service registry &amp; health status</td></tr>
+                  <tr><td>Zipkin</td><td><code>http://localhost:9411</code></td><td>Distributed trace search (OpenTelemetry export)</td></tr>
+                  <tr><td>Prometheus</td><td><code>http://localhost:9090</code></td><td>Scrapes <code>/actuator/prometheus</code> via Consul SD every 5s</td></tr>
+                  <tr><td>Grafana</td><td><code>http://localhost:3000</code></td><td>Metrics visualization dashboards</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Roadmap & TO-DO -->
+    <section class="section section-alt" id="roadmap">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Delivery Tracker</div>
+          <h2>Visual Roadmap &amp; TO-DO Tracker</h2>
+          <p>Synthesized directly from <code>ROADMAP.md</code> and the <code>## TO-DO</code> section in <code>Readme.md</code>, including the upcoming Python ML-based fraud detector sidecar.</p>
+        </div>
+
+        <div class="filter-bar">
+          <div class="chip-group" id="roadmapFilters" role="group" aria-label="Filter roadmap by status">
+            <button class="chip active" type="button" data-status="All">All Items</button>
+            <button class="chip" type="button" data-status="Completed">Completed (7)</button>
+            <button class="chip" type="button" data-status="Planned">Planned (22)</button>
+          </div>
+        </div>
+
+        <div class="roadmap-group" id="roadmapList" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Documentation Hub -->
+    <section class="section" id="docs-hub">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Source References</div>
+          <h2>Documentation Hub</h2>
+          <p>Jump straight to raw Markdown documentation and core infrastructure manifests on GitHub.</p>
+        </div>
+
+        <div class="card-grid">
+          <article class="card">
+            <h3><code>Readme.md</code></h3>
+            <p>Project overview, architecture summary, tech stack, TO-DO list, and high-level roadmap.</p>
+            <a class="card-link" href="https://github.com/Sriharsha6902/Microbank/blob/main/Readme.md" target="_blank" rel="noopener noreferrer">Open on GitHub &rarr;</a>
+          </article>
+          <article class="card">
+            <h3><code>ROADMAP.md</code></h3>
+            <p>Full 4-phase roadmap covering CI/CD, Flyway, Redis, Python ML fraud sidecar, Testcontainers, FX, statements, and HA/GitOps.</p>
+            <a class="card-link" href="https://github.com/Sriharsha6902/Microbank/blob/main/ROADMAP.md" target="_blank" rel="noopener noreferrer">Open on GitHub &rarr;</a>
+          </article>
+          <article class="card">
+            <h3><code>load-test/README.md</code></h3>
+            <p>Open-model virtual-thread harness rationale, 5 <code>BigDecimal</code> invariants, CLI flags, and 16 GB tuning knobs.</p>
+            <a class="card-link" href="https://github.com/Sriharsha6902/Microbank/blob/main/load-test/README.md" target="_blank" rel="noopener noreferrer">Open on GitHub &rarr;</a>
+          </article>
+          <article class="card">
+            <h3><code>load-test/SMOKE_TEST_README.md</code></h3>
+            <p>Step-by-step Windows 11 PowerShell guide for the 50 req/sec smoke profile, readiness checks, and troubleshooting.</p>
+            <a class="card-link" href="https://github.com/Sriharsha6902/Microbank/blob/main/load-test/SMOKE_TEST_README.md" target="_blank" rel="noopener noreferrer">Open on GitHub &rarr;</a>
+          </article>
+          <article class="card">
+            <h3><code>docker-compose.yaml</code></h3>
+            <p>Full local topology: PostgreSQL 17, Consul 1.21, Kafka 4.0 KRaft, Zipkin 3.5, Prometheus, Grafana, and 10 services.</p>
+            <a class="card-link" href="https://github.com/Sriharsha6902/Microbank/blob/main/docker-compose.yaml" target="_blank" rel="noopener noreferrer">Open on GitHub &rarr;</a>
+          </article>
+          <article class="card">
+            <h3><code>k8s/</code> &amp; <code>prometheus/</code></h3>
+            <p>Kustomize manifests (probes, limits, PVC, TLS Ingress), Postgres DB bootstrap SQL, and Consul-SD Prometheus config.</p>
+            <a class="card-link" href="https://github.com/Sriharsha6902/Microbank/tree/main/k8s" target="_blank" rel="noopener noreferrer">Open k8s/ on GitHub &rarr;</a>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>MicroBank &mdash; Distributed Microservices Banking System. Built as a self-contained static site (zero build step).</div>
+      <div class="footer-links">
+        <a href="https://github.com/Sriharsha6902/Microbank" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+        <a href="https://sriharsha6902.github.io/Microbank/" target="_blank" rel="noopener noreferrer">Pages URL</a>
+        <a href="#overview">Back to top</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    try {
+      const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs");
+      window.mermaid = mermaid;
+      window.dispatchEvent(new Event("microbank:mermaid-ready"));
+    } catch {
+      window.dispatchEvent(new Event("microbank:mermaid-ready"));
+    }
+  </script>
+  <script src="./assets/app.js" defer></script>
+</body>
+</html>
