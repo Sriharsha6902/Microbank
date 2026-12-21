@@ -18,7 +18,8 @@ handling, and event-driven architecture.
 -   Transaction ledger tracking
 -   Notification system (event-driven)
 -   Idempotent transaction handling
--   Fraud detection (extensible)
+-   Fraud detection (ML-based online logistic regression + SGD feedback + external ML sidecar adapter)
+-   Distributed tracing (`OpenTelemetry` / `Zipkin`, W3C `traceparent`, `X-Correlation-Id`)
 -   Resilient inter-service communication
 -   Concurrent request handling using virtual threads
 
@@ -44,6 +45,7 @@ handling, and event-driven architecture.
 -   Service Discovery (Consul)
 -   Config Server
 -   Kafka -- event-driven communication
+-   Zipkin -- distributed tracing collector & UI
 -   Prometheus -- metrics collection
 -   Grafana -- metrics visualization dashboards
 
@@ -51,10 +53,12 @@ handling, and event-driven architecture.
 
 ## Tech Stack
 
--   Java, Spring Boot, Spring Cloud
--   Kafka
+-   Java 21, Spring Boot 3.5, Spring Cloud 2025
+-   Kafka (KRaft)
 -   PostgreSQL
--   Docker, Docker Compose
+-   Resilience4j
+-   OpenTelemetry + Zipkin
+-   Docker, Docker Compose, Kubernetes (Kustomize)
 -   Prometheus + Grafana
 ------------------------------------------------------------------------
 
@@ -109,7 +113,8 @@ microbanking-application\
 ├── gateway_service\
 ├── load-test\
 ├── k8s\
-└── prometheus\
+├── prometheus\
+└── ROADMAP.md
 
 ------------------------------------------------------------------------
 
@@ -147,6 +152,19 @@ microbanking-application\
     -   API performance
     -   System health
     -   Resource usage
+
+------------------------------------------------------------------------
+
+## Roadmap
+
+See [ROADMAP.md](./ROADMAP.md) for the full phased enhancement roadmap, Mermaid overview, and affected-module breakdown.
+
+| Phase | Focus | Highlights |
+| --- | --- | --- |
+| **Phase 1** | Production Foundations | GitHub Actions CI/CD, Flyway migrations, Redis rate limiting & token revocation, multi-replica outbox locking, K8s tracing parity |
+| **Phase 2** | Intelligence, Testing & Observability | Python ML fraud sidecar, model drift metrics, Testcontainers E2E suite, Grafana dashboards & alerts, aggregated OpenAPI/Swagger UI, live 1,000 req/sec benchmark |
+| **Phase 3** | Core Banking Capabilities | Multi-currency FX, CSV/PDF account statements, beneficiaries & transfer limits, recurring transfers & EMI auto-debit, single transfer write path |
+| **Phase 4** | Enterprise Security, Compliance & Scale | Immutable `audit-service`, MFA/OTP step-up auth, `/api/v1` versioning, Debezium CDC outbox, HA Kafka/Postgres & GitOps, customer portal |
 
 ------------------------------------------------------------------------
 
