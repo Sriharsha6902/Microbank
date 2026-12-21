@@ -8,19 +8,38 @@ spring:
       host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
       port: ${SPRING_CLOUD_CONSUL_PORT:8500}
     config:
+      username: ${CONFIG_SERVER_USER:admin}
+      password: ${CONFIG_SERVER_PASSWORD:change-me}
       discovery:
         enabled: true
         service-id: config-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/fraud_db}
+    hikari:
+      driver-class-name: org.postgresql.Driver
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${POSTGRES_PASS:postgres}
+  jpa:
+    generate-ddl: false
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: fraud-service
 
 microbank:
+  internal-auth:
+    enabled: ${INTERNAL_AUTH_ENABLED:true}
+    secret: ${INTERNAL_AUTH_SECRET:microbank-dev-internal-secret-must-be-at-least-32-bytes}
   fraud:
-    high-value-threshold: ${FRAUD_HIGH_VALUE_THRESHOLD:10000.0000}
     flag-score-threshold: ${FRAUD_FLAG_SCORE_THRESHOLD:60}
-    velocity-limit-per-minute: ${FRAUD_VELOCITY_LIMIT:3}
+    learning-rate: ${FRAUD_ML_LEARNING_RATE:0.05}
+    external-ml-endpoint: ${FRAUD_EXTERNAL_ML_ENDPOINT:}
 
 server:
   port: ${SERVER_PORT:8088}
