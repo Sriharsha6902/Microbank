@@ -2,10 +2,13 @@ package microbank.gateway_service.security.jwt.util;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import jakarta.annotation.PostConstruct;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -13,15 +16,26 @@ import java.util.function.Function;
 
 @Component
 public class JwtUtil {
-    private SecretKey signingKey;
+    private final SecretKey signingKey;
 
-    @PostConstruct
-    public void init() {
-        this.signingKey = Jwts.SIG.HS256.key().build();
+    public JwtUtil(@Value("${microbank.jwt.secret:microbank-dev-secret-key-must-be-at-least-32-bytes-long}") String secret) {
+        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < 32) {
+            throw new IllegalArgumentException("JWT secret must be at least 32 bytes");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(bytes);
     }
 
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);
+    }
+
+    public String extractRoles(String token) {
+        return extractClaim(token, c -> c.get("roles", String.class));
+    }
+
+    public String extractTokenType(String token) {
+        return extractClaim(token, c -> c.get("type", String.class));
     }
 
     public Date extractExpiration(String token) {
@@ -29,48 +43,56 @@ public class JwtUtil {
     }
 
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-        final Claims claims = extractAllClaims(token);
-        return claimsResolver.apply(claims);
+        return claimsResolver.apply(extractAllClaims(token));
     }
 
     private Claims extractAllClaims(String token) {
         return Jwts.parser()
                 .verifyWith(signingKey)
-                .build().parseSignedClaims(token).getPayload();
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
-    private Boolean isTokenExpired(String token) {
+    public boolean isTokenExpired(String token) {
         return extractExpiration(token).before(new Date());
     }
 
-    public String generateToken(String username) {
+    public boolean isAccessTokenValid(String token) {
+        try {
+            Claims claims = extractAllClaims(token);
+            String type = claims.get("type", String.class);
+            boolean notExpired = claims.getExpiration() != null && claims.getExpiration().after(new Date());
+            return notExpired && (type == null || "access".equals(type));
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    public String generateToken(String username, String roles) {
         Map<String, Object> claims = new HashMap<>();
-        Date now = new Date(System.currentTimeMillis());
-        return createToken(claims, username, now);
-    }
-
-    private String createToken(Map<String, Object> claims, String subject, Date issuedAt) {
+        claims.put("type", "access");
+        claims.put("roles", roles == null ? "ROLE_USER" : roles);
+        Instant now = Instant.now();
         return Jwts.builder()
                 .claims(claims)
-                .subject(subject)
-                .issuedAt(issuedAt)
-                .expiration(new Date(System.currentTimeMillis() + 1000 * 60 * 15))
+                .subject(username)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(900)))
                 .signWith(signingKey)
                 .compact();
     }
 
-    private String createRefreshToken(Map<String, Object> claims, String subject, Date issuedAt) {
+    public String generateRefreshToken(String username) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("type", "refresh");
+        Instant now = Instant.now();
         return Jwts.builder()
                 .claims(claims)
-                .expiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60 * 24))
-                .subject(subject)
+                .subject(username)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(86400)))
                 .signWith(signingKey)
-                .issuedAt(issuedAt)
                 .compact();
-    }
-
-    public Boolean validateToken(String token, String username) {
-        final String extractedUsername = extractUsername(token);
-        return (extractedUsername.equals(username) && !isTokenExpired(token));
     }
 }

@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: fraud-service
+  config:
+    import: "optional:configserver:"
+  cloud:
+    consul:
+      host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
+      port: ${SPRING_CLOUD_CONSUL_PORT:8500}
+    config:
+      discovery:
+        enabled: true
+        service-id: config-service
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: fraud-service
+
+microbank:
+  fraud:
+    high-value-threshold: ${FRAUD_HIGH_VALUE_THRESHOLD:10000.0000}
+    flag-score-threshold: ${FRAUD_FLAG_SCORE_THRESHOLD:60}
+    velocity-limit-per-minute: ${FRAUD_VELOCITY_LIMIT:3}
+
+server:
+  port: ${SERVER_PORT:8088}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    prometheus:
+      access: read_only

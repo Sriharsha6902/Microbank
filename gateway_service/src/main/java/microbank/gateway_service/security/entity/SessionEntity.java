@@ -1,33 +1,37 @@
 package microbank.gateway_service.security.entity;
 
-import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
-import java.util.Date;
+import java.time.Instant;
 
-@Table(name = "Sessions")
-@Entity
+@Table("auth_sessions")
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
 @Data
 public class SessionEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private Long sessionId;
+    @Column("session_id")
+    private String sessionId;
 
-    @Column(nullable = false, unique = true)
+    @Column("refresh_token")
     private String refreshToken;
 
-    @Column(nullable = false)
+    @Column("username")
     private String username;
 
-    @Column(nullable = false) private Date issuedAt;
+    @Column("issued_at")
+    private Instant issuedAt;
 
-    @Column(nullable = false) private Date expiresAt;
+    @Column("expires_at")
+    private Instant expiresAt;
 
-    @Column private Boolean active;
+    @Column("active")
+    private boolean active;
 }

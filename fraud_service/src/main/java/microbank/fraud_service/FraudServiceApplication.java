@@ -1,0 +1,19 @@
+package microbank.fraud_service;
+
+import microbank.common.kafka.KafkaTopics;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+
+@SpringBootApplication(scanBasePackages = {"microbank"})
+public class FraudServiceApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(FraudServiceApplication.class, args);
+    }
+
+    @Bean
+    public NewTopic fraudTopic() {
+        return new NewTopic(KafkaTopics.FRAUD_EVENTS, 1, (short) 1);
+    }
+}

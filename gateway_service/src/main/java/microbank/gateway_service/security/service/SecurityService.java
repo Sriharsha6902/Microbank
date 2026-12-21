@@ -13,6 +13,18 @@ public class SecurityService {
     private final SecurityRepo securityRepo;
 
     public Mono<SessionEntity> getCurrentSession(String username) {
-        return this.securityRepo.findByUsername(username);
+        return securityRepo.findByUsernameAndActiveTrue(username);
+    }
+
+    public Mono<Boolean> isRefreshTokenActive(String refreshToken) {
+        return securityRepo.existsByRefreshTokenAndActiveTrue(refreshToken);
+    }
+
+    public Mono<SessionEntity> revokeRefreshToken(String refreshToken) {
+        return securityRepo.findByRefreshTokenAndActiveTrue(refreshToken)
+                .flatMap(session -> {
+                    session.setActive(false);
+                    return securityRepo.save(session);
+                });
     }
 }

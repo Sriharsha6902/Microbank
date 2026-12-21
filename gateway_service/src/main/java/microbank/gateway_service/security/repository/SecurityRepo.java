@@ -2,11 +2,10 @@ package microbank.gateway_service.security.repository;
 
 import microbank.gateway_service.security.entity.SessionEntity;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
-import org.springframework.security.core.userdetails.User;
 import reactor.core.publisher.Mono;
 
-public interface SecurityRepo extends ReactiveCrudRepository<SessionEntity, Long> {
-    Mono<Boolean> existsSessionEntitiesByRefreshToken(String refreshToken);
-
-    Mono<SessionEntity> findByUsername(String username);
+public interface SecurityRepo extends ReactiveCrudRepository<SessionEntity, String> {
+    Mono<Boolean> existsByRefreshTokenAndActiveTrue(String refreshToken);
+    Mono<SessionEntity> findByRefreshTokenAndActiveTrue(String refreshToken);
+    Mono<SessionEntity> findByUsernameAndActiveTrue(String username);
 }
