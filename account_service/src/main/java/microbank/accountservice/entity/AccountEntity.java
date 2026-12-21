@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -11,7 +12,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
-@Table(name = "Accounts")
+@Table(name = "accounts")
 @Entity
 @AllArgsConstructor
 @NoArgsConstructor
@@ -20,27 +21,31 @@ import java.math.BigDecimal;
 public class AccountEntity {
 
     @Id
-    @Column(name = "AccountID")
+    @Column(name = "account_id", length = 64)
     private String accountId;
 
-    @Column(name = "Username", unique = true, nullable = false)
+    @Column(name = "username", unique = true, nullable = false, length = 100)
     private String username;
 
-    @Column(name = "First Name", nullable = false)
+    @Column(name = "first_name", nullable = false, length = 100)
     private String firstName;
 
-    @Column(name = "Last Name", nullable = false)
+    @Column(name = "last_name", nullable = false, length = 100)
     private String lastName;
 
-    @Column(name = "Contact Number", nullable = false)
+    @Column(name = "contact_no", nullable = false, length = 30)
     private String contactNo;
 
-    @Column(name = "Alternate Contact Number")
-    private String alternateContactnNo;
+    @Column(name = "alternate_contact_no", length = 30)
+    private String alternateContactNo;
 
-    @Column(name = "Email", unique = true, nullable = false)
+    @Column(name = "email", unique = true, nullable = false)
     private String email;
 
-    @Column
+    @Column(name = "balance", nullable = false, precision = 19, scale = 4)
     private BigDecimal balance;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 }

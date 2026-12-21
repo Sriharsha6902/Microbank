@@ -7,7 +7,9 @@ public enum EntryType {
     DEBIT("DEBIT"),
     CREDIT("CREDIT");
 
-    private String value;
+    private final String value;
 
-    EntryType(String value) {}
+    EntryType(String value) {
+        this.value = value;
+    }
 }

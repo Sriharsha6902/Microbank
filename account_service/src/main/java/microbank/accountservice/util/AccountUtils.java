@@ -6,10 +6,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class AccountUtils {
-    @Value("${snowflake.node-id}")
-    private long nodeId;
+    private final SnowFlakeGen snowFlakeGen;
 
-    private final SnowFlakeGen snowFlakeGen = new SnowFlakeGen(nodeId);
+    public AccountUtils(@Value("${snowflake.node-id:1}") long nodeId) {
+        this.snowFlakeGen = new SnowFlakeGen(nodeId);
+    }
 
     public String createAccountId() {
         return "ACC" + snowFlakeGen.createEntityId();

@@ -1,45 +1,51 @@
 package microbank.transaction_service.util;
 
-
+import microbank.common.util.MoneyUtils;
 import microbank.common.util.SnowFlakeGen;
 import microbank.transaction_service.dto.TransactionReqDto;
 import microbank.transaction_service.dto.TransactionResDto;
 import microbank.transaction_service.entity.TransactionEntity;
+import microbank.transaction_service.enums.TransactionStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.UUID;
 
 @Component
 public class TransactionUtils {
-    @Value("${snowflake.node-id}")
-    private long nodeId;
+    private final SnowFlakeGen snowFlakeGen;
 
-    private final SnowFlakeGen snowFlakeGen = new SnowFlakeGen(nodeId);
-
-    public TransactionUtils() {
+    public TransactionUtils(@Value("${snowflake.node-id:2}") long nodeId) {
+        this.snowFlakeGen = new SnowFlakeGen(nodeId);
     }
 
     public String generateTransactionId() {
-        return "TRANSACTION-" + snowFlakeGen.createEntityId();
+        return "TXN-" + snowFlakeGen.createEntityId();
+    }
+
+    public String generateTransactionCode() {
+        return "REF-" + UUID.randomUUID().toString().substring(0, 12).toUpperCase();
     }
 
     public TransactionEntity mapFromDto(TransactionReqDto dto) {
-        return TransactionEntity
-                .builder()
+        return TransactionEntity.builder()
                 .transactionId(generateTransactionId())
-                .amount(dto.getAmount())
+                .transactionCode(generateTransactionCode())
+                .amount(MoneyUtils.requirePositive(dto.getAmount()))
                 .createdAt(Instant.now())
+                .status(TransactionStatus.PENDING)
                 .transactionType(dto.getTransactionType())
                 .description(dto.getDescription())
                 .toAccountId(dto.getToAccountId())
                 .fromAccountId(dto.getFromAccountId())
-                .transactionType(dto.getTransactionType())
+                .idempotencyKey(dto.getIdempotencyKey())
                 .build();
     }
 
     public TransactionResDto mapFromEntity(TransactionEntity entity) {
         return TransactionResDto.builder()
+                .transactionReference(entity.getTransactionCode())
                 .status(entity.getStatus())
                 .amount(entity.getAmount())
                 .createdAt(entity.getCreatedAt())
@@ -48,8 +54,6 @@ public class TransactionUtils {
                 .failureReason(entity.getFailureReason())
                 .fromAccountId(entity.getFromAccountId())
                 .toAccountId(entity.getToAccountId())
-                .transactionReference(entity.getTransactionCode())
                 .build();
     }
-
 }

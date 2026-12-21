@@ -1,24 +1,13 @@
 FROM eclipse-temurin:21-jdk AS builder
-
 WORKDIR /app
-
-COPY gradlew .
+COPY gradlew settings.gradle ./
 COPY gradle/ gradle/
-COPY build.gradle .
-COPY settings.gradle .
+COPY common-lib/ common-lib/
+COPY transaction_service/ transaction_service/
+RUN chmod +x ./gradlew && ./gradlew :transaction_service:bootJar --no-daemon
 
-COPY src/ src/
-
-RUN chmod +x ./gradlew
-
-RUN ./gradlew bootJar --no-daemon
-
-FROM eclipse-temurin:21-jdk-alpine
-
+FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-
-COPY --from=builder /app/build/libs/*.jar app.jar
-
-EXPOSE 8080
-
+COPY --from=builder /app/transaction_service/build/libs/*.jar app.jar
+EXPOSE 8082
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]

@@ -1,9 +1,9 @@
 spring:
   mail:
-    username: sriharshaprathapa@gmail.com
-    password: ${SMTP_PASS}
-    host: smtp.gmail.com
-    port: 587
+    username: ${MAIL_USERNAME:noreply@microbank.local}
+    password: ${SMTP_PASS:}
+    host: ${SMTP_HOST:smtp.gmail.com}
+    port: ${SMTP_PORT:587}
     properties:
       mail:
         smtp:
@@ -20,22 +20,44 @@ spring:
   config:
     import: "optional:configserver:"
   cloud:
+    consul:
+      host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
+      port: ${SPRING_CLOUD_CONSUL_PORT:8500}
     config:
       discovery:
         enabled: true
         service-id: config-service
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/microbank
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/microbank}
     hikari:
       driver-class-name: org.postgresql.Driver
-    username: postgres
-    password: ${POSTGRES_PASS}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${POSTGRES_PASS:postgres}
+  jpa:
+    generate-ddl: false
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
   kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
+      group-id: notification-service
       properties:
-        spring.json.trusted.packages: microbank.common
+        spring.json.trusted.packages: microbank.common.kafka,microbank.common.events
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-server:
-  port: 8083
 
+server:
+  port: ${SERVER_PORT:8083}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    prometheus:
+      access: read_only

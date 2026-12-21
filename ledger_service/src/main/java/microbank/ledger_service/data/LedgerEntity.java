@@ -8,8 +8,15 @@ import lombok.NoArgsConstructor;
 import microbank.ledger_service.data.enums.EntryType;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
-@Table(name = "Ledger")
+@Table(
+        name = "ledger_entries",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_ledger_tx_acc_type",
+                columnNames = {"transaction_id", "account_id", "entry_type"}
+        )
+)
 @Entity
 @Data
 @AllArgsConstructor
@@ -18,18 +25,25 @@ import java.math.BigDecimal;
 public class LedgerEntity {
 
     @Id
+    @Column(name = "ledger_entry_id", length = 64)
     private String ledgerEntryId;
 
-    @Column(nullable = false) private String accountId;
+    @Column(name = "account_id", nullable = false, length = 64)
+    private String accountId;
 
-    @Column(nullable = false) private String transactionId;
+    @Column(name = "transaction_id", nullable = false, length = 64)
+    private String transactionId;
 
-    @Column(nullable = false) private EntryType entryType;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "entry_type", nullable = false, length = 16)
+    private EntryType entryType;
 
-    @Column(nullable = false) private BigDecimal amount;
+    @Column(name = "amount", nullable = false, precision = 19, scale = 4)
+    private BigDecimal amount;
 
-    @Column(nullable = false) private String description;
+    @Column(name = "description", nullable = false, length = 500)
+    private String description;
 
-    @Column(nullable = false) private String entryAt;
-
+    @Column(name = "entry_at", nullable = false)
+    private Instant entryAt;
 }

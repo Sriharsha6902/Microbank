@@ -5,24 +5,45 @@ spring:
   config:
     import: "optional:configserver:"
   cloud:
+    consul:
+      host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
+      port: ${SPRING_CLOUD_CONSUL_PORT:8500}
     config:
       discovery:
         enabled: true
         service-id: config-service
-      username: admin
-      password: harsha123
+      username: ${CONFIG_SERVER_USER:admin}
+      password: ${CONFIG_SERVER_PASSWORD:change-me}
   jpa:
-    generate-ddl: true
+    generate-ddl: false
     hibernate:
-      ddl-auto: create
+      ddl-auto: validate
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
   datasource:
-    url: jdbc:postgresql://localhost:5432/microbank?account
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/microbank}
     hikari:
       driver-class-name: org.postgresql.Driver
-    username: postgres
-    password: ${POSTGRES_PASS}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${POSTGRES_PASS:postgres}
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: account-service
+
 server:
-  port: 8081
+  port: ${SERVER_PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    prometheus:
+      access: read_only
 
 snowflake:
-  node-id: 3001
+  node-id: ${SNOWFLAKE_NODE_ID:1}

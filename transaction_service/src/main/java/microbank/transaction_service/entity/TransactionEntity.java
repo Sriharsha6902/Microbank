@@ -2,6 +2,8 @@ package microbank.transaction_service.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -15,50 +17,51 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
-@Table(name = "Transactions")
+@Table(name = "transactions")
 @AllArgsConstructor
 @NoArgsConstructor
 @Data
 @Builder
 public class TransactionEntity {
     @Id
+    @Column(name = "transaction_id", length = 64)
     private String transactionId;
 
-    @Column
+    @Enumerated(EnumType.STRING)
+    @Column(name = "transaction_type", nullable = false, length = 32)
     private TransactionType transactionType;
 
-    @Column(unique = true, nullable = false)
+    @Column(name = "transaction_code", unique = true, nullable = false, length = 64)
     private String transactionCode;
 
-    @Column
+    @Column(name = "ref_transaction_id", length = 64)
     private String refTransactionId;
 
-    @Column(unique = true)
+    @Column(name = "idempotency_key", unique = true, length = 128)
     private String idempotencyKey;
 
-    @Column
+    @Column(name = "from_account_id", length = 64)
     private String fromAccountId;
 
-    @Column
+    @Column(name = "to_account_id", length = 64)
     private String toAccountId;
 
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(nullable = false)
+    @Column(name = "processed_at")
     private Instant processedAt;
 
-    @Column
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 32)
     private TransactionStatus status;
 
-    @Column(nullable = false)
+    @Column(name = "amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal amount;
 
-//    @Column private String currency;
-
-    @Column
+    @Column(name = "description", length = 500)
     private String description;
 
-    @Column
+    @Column(name = "failure_reason", length = 500)
     private String failureReason;
 }

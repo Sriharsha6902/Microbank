@@ -1,73 +1,53 @@
 package microbank.accountservice.controller;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import microbank.accountservice.dtos.AccountDto;
-import microbank.accountservice.entity.AccountEntity;
+import microbank.accountservice.dtos.AccountCreateRequest;
+import microbank.accountservice.dtos.AccountResponse;
+import microbank.accountservice.dtos.AccountUpdateRequest;
+import microbank.accountservice.dtos.BalanceUpdateRequest;
 import microbank.accountservice.service.AccountServ;
-import microbank.common.enums.CommonEnums;
-import microbank.common.kafka.KafkaTopic;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.HashMap;
-import java.util.Map;
 
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/account")
 public class AccountController {
     private final AccountServ service;
-    private final KafkaTemplate<String, KafkaTopic> kafkaTemplate;
 
-    @PostMapping(value = "/create", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<AccountDto> createAccount(@RequestBody AccountEntity accountEntity) {
-        ResponseEntity<AccountDto> responseEntity = new ResponseEntity<>(this.service.createAccount(accountEntity), HttpStatus.CREATED);
-        KafkaTopic kafkaTopic = new KafkaTopic();
-        Map<String, Object> data = new HashMap<>();
-        data.put("email", accountEntity.getEmail());
-        kafkaTopic.setData(data);
-        kafkaTopic.setMessage(CommonEnums.ACCOUNT_CREATED.value);
-        kafkaTopic.setTopic(CommonEnums.ACCOUNT_TOPIC.value);
-        this.sendKafkaMessage(kafkaTopic);
-        return responseEntity;
-
+    @PostMapping(value = {"", "/create"}, produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AccountResponse> createAccount(@Valid @RequestBody AccountCreateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createAccount(request));
     }
 
-    @PutMapping(value = "update", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<AccountDto> updateAccount(@RequestBody AccountEntity accountEntity) {
-        ResponseEntity<AccountDto> responseEntity = new ResponseEntity<>(this.service.updateAccount(accountEntity), HttpStatus.OK);
-        KafkaTopic kafkaTopic = new KafkaTopic();
-        Map<String, Object> data = new HashMap<>();
-        data.put("email", accountEntity.getEmail());
-        kafkaTopic.setData(data);
-        kafkaTopic.setMessage(CommonEnums.ACCOUNT_UPDATED.name());
-        kafkaTopic.setTopic(CommonEnums.ACCOUNT_TOPIC.name());
-        this.sendKafkaMessage(kafkaTopic);
-        return responseEntity;
+    @PutMapping(value = "/{accountId}", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AccountResponse> updateAccount(@PathVariable String accountId,
+                                                         @Valid @RequestBody AccountUpdateRequest request) {
+        return ResponseEntity.ok(service.updateAccount(accountId, request));
     }
 
-    @DeleteMapping(value = "/delete", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<AccountDto> deleteAccount(@RequestBody AccountEntity accountEntity) {
-        ResponseEntity<AccountDto> responseEntity = new ResponseEntity<>(this.service.deleteAccount(accountEntity), HttpStatus.OK);
-        KafkaTopic kafkaTopic = new KafkaTopic();
-        Map<String, Object> data = new HashMap<>();
-        data.put("email", accountEntity.getEmail());
-        kafkaTopic.setData(data);
-        kafkaTopic.setMessage(CommonEnums.ACCOUNT_DELETED.name());
-        kafkaTopic.setTopic(CommonEnums.ACCOUNT_TOPIC.name());
-        this.sendKafkaMessage(kafkaTopic);
-        return responseEntity;
+    @DeleteMapping(value = "/{accountId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AccountResponse> deleteAccount(@PathVariable String accountId) {
+        return ResponseEntity.ok(service.deleteAccount(accountId));
     }
 
-    @GetMapping(value = "fetch", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<AccountDto> getAccount(@RequestBody AccountEntity accountEntity) {
-        return new ResponseEntity<>(this.service.getAccount(accountEntity), HttpStatus.OK);
+    @GetMapping(value = "/{accountId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AccountResponse> getAccount(@PathVariable String accountId) {
+        return ResponseEntity.ok(service.getAccount(accountId));
     }
 
-    private void sendKafkaMessage(KafkaTopic kafkaTopic) {
-        kafkaTemplate.send("account-events", kafkaTopic);
+    @PostMapping(value = "/{accountId}/debit", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AccountResponse> debitAccount(@PathVariable String accountId,
+                                                        @Valid @RequestBody BalanceUpdateRequest request) {
+        return ResponseEntity.ok(service.debitAccount(accountId, request));
+    }
+
+    @PostMapping(value = "/{accountId}/credit", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AccountResponse> creditAccount(@PathVariable String accountId,
+                                                         @Valid @RequestBody BalanceUpdateRequest request) {
+        return ResponseEntity.ok(service.creditAccount(accountId, request));
     }
 }

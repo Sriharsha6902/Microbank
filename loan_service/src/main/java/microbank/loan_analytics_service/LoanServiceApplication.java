@@ -1,11 +1,12 @@
 package microbank.loan_analytics_service;
 
+import microbank.common.kafka.KafkaTopics;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 
-@SpringBootApplication
+@SpringBootApplication(scanBasePackages = {"microbank"})
 public class LoanServiceApplication {
 
     public static void main(String[] args) {
@@ -14,7 +15,6 @@ public class LoanServiceApplication {
 
     @Bean
     public NewTopic loanTopic() {
-        return new NewTopic("loan-events", 1, (short) 1);
+        return new NewTopic(KafkaTopics.LOAN_EVENTS, 1, (short) 1);
     }
-
 }

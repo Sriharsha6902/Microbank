@@ -1,7 +1,13 @@
 package microbank.ledger_service.repository;
 
 import microbank.ledger_service.data.LedgerEntity;
-import org.springframework.data.repository.CrudRepository;
+import microbank.ledger_service.data.enums.EntryType;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface LedgerRepo extends CrudRepository<LedgerEntity, String> {
+import java.util.List;
+
+public interface LedgerRepo extends JpaRepository<LedgerEntity, String> {
+    List<LedgerEntity> findByAccountIdOrderByEntryAtDesc(String accountId);
+    List<LedgerEntity> findByTransactionIdOrderByEntryAtAsc(String transactionId);
+    boolean existsByTransactionIdAndAccountIdAndEntryType(String transactionId, String accountId, EntryType entryType);
 }
