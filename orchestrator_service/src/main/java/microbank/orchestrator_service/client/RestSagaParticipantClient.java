@@ -5,7 +5,9 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryRegistry;
 import microbank.common.security.InternalAuthSigner;
+import microbank.common.tracing.CorrelationIdClientInterceptor;
 import microbank.common.tracing.TraceHeaders;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -25,20 +27,40 @@ public class RestSagaParticipantClient implements SagaParticipantClient {
     private final CircuitBreaker circuitBreaker;
     private final Retry retry;
 
+    @Autowired
     public RestSagaParticipantClient(
             @Value("${microbank.services.account-url:http://localhost:8081}") String accountUrl,
             @Value("${microbank.services.transaction-url:http://localhost:8082}") String transactionUrl,
             @Value("${microbank.internal-auth.secret:" + InternalAuthSigner.DEV_SECRET + "}") String internalSecret,
             CircuitBreakerRegistry cbRegistry,
-            RetryRegistry retryRegistry) {
+            RetryRegistry retryRegistry,
+            RestClient.Builder restClientBuilder) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
         factory.setReadTimeout(Duration.ofSeconds(5));
-        this.accountClient = RestClient.builder().baseUrl(accountUrl).requestFactory(factory).build();
-        this.transactionClient = RestClient.builder().baseUrl(transactionUrl).requestFactory(factory).build();
+        CorrelationIdClientInterceptor corrInterceptor = new CorrelationIdClientInterceptor();
+        this.accountClient = restClientBuilder.clone()
+                .baseUrl(accountUrl)
+                .requestFactory(factory)
+                .requestInterceptor(corrInterceptor)
+                .build();
+        this.transactionClient = restClientBuilder.clone()
+                .baseUrl(transactionUrl)
+                .requestFactory(factory)
+                .requestInterceptor(corrInterceptor)
+                .build();
         this.signer = new InternalAuthSigner(internalSecret);
         this.circuitBreaker = cbRegistry.circuitBreaker("transferSaga");
         this.retry = retryRegistry.retry("transferSaga");
+    }
+
+    public RestSagaParticipantClient(
+            String accountUrl,
+            String transactionUrl,
+            String internalSecret,
+            CircuitBreakerRegistry cbRegistry,
+            RetryRegistry retryRegistry) {
+        this(accountUrl, transactionUrl, internalSecret, cbRegistry, retryRegistry, RestClient.builder());
     }
 
     @Override

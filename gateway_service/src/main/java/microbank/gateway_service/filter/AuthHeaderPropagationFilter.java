@@ -31,7 +31,9 @@ public class AuthHeaderPropagationFilter implements GlobalFilter, Ordered {
         String existingCorr = exchange.getRequest().getHeaders().getFirst(TraceHeaders.CORRELATION_ID);
         String correlationId = (existingCorr == null || existingCorr.isBlank())
                 ? UUID.randomUUID().toString()
-                : existingCorr;
+                : existingCorr.trim();
+
+        exchange.getResponse().getHeaders().set(TraceHeaders.CORRELATION_ID, correlationId);
 
         return exchange.getPrincipal()
                 .cast(Authentication.class)

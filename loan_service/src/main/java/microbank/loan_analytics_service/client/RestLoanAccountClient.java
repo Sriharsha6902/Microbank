@@ -1,7 +1,9 @@
 package microbank.loan_analytics_service.client;
 
 import microbank.common.security.InternalAuthSigner;
+import microbank.common.tracing.CorrelationIdClientInterceptor;
 import microbank.common.tracing.TraceHeaders;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -17,14 +19,24 @@ public class RestLoanAccountClient implements LoanAccountClient {
     private final RestClient restClient;
     private final InternalAuthSigner signer;
 
+    @Autowired
     public RestLoanAccountClient(
             @Value("${microbank.services.account-url:http://localhost:8081}") String accountUrl,
-            @Value("${microbank.internal-auth.secret:" + InternalAuthSigner.DEV_SECRET + "}") String internalSecret) {
+            @Value("${microbank.internal-auth.secret:" + InternalAuthSigner.DEV_SECRET + "}") String internalSecret,
+            RestClient.Builder restClientBuilder) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
         factory.setReadTimeout(Duration.ofSeconds(5));
-        this.restClient = RestClient.builder().baseUrl(accountUrl).requestFactory(factory).build();
+        this.restClient = restClientBuilder.clone()
+                .baseUrl(accountUrl)
+                .requestFactory(factory)
+                .requestInterceptor(new CorrelationIdClientInterceptor())
+                .build();
         this.signer = new InternalAuthSigner(internalSecret);
+    }
+
+    public RestLoanAccountClient(String accountUrl, String internalSecret) {
+        this(accountUrl, internalSecret, RestClient.builder());
     }
 
     @Override

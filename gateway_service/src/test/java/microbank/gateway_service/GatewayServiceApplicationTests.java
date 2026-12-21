@@ -102,4 +102,24 @@ class GatewayServiceApplicationTests {
         assertTrue(signer.verify(signed).isPresent());
         assertEquals("alice", signer.verify(signed).get().username());
     }
+
+    @Test
+    void filterEchoesCorrelationIdAndPreservesTraceparent() {
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        MockServerHttpRequest req = MockServerHttpRequest.get("/account/ACC1")
+                .header(TraceHeaders.CORRELATION_ID, "corr-gw-777")
+                .header(TraceHeaders.TRACEPARENT, traceparent)
+                .build();
+        MockServerWebExchange exchange = MockServerWebExchange.from(req);
+        AtomicReference<ServerWebExchange> captured = new AtomicReference<>();
+        GatewayFilterChain chain = ex -> {
+            captured.set(ex);
+            return Mono.empty();
+        };
+
+        filter.filter(exchange, chain).block();
+        assertEquals("corr-gw-777", captured.get().getRequest().getHeaders().getFirst(TraceHeaders.CORRELATION_ID));
+        assertEquals("corr-gw-777", exchange.getResponse().getHeaders().getFirst(TraceHeaders.CORRELATION_ID));
+        assertEquals(traceparent, captured.get().getRequest().getHeaders().getFirst(TraceHeaders.TRACEPARENT));
+    }
 }

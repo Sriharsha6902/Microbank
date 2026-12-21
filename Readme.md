@@ -107,6 +107,7 @@ microbanking-application\
 ├── orchestrator_service\
 ├── fraud_service\
 ├── gateway_service\
+├── load-test\
 ├── k8s\
 └── prometheus\
 
@@ -149,14 +150,6 @@ microbanking-application\
 
 ------------------------------------------------------------------------
 
-## Future Enhancements
-
--   [x] ML-based fraud detection (embedded online logistic regression + SGD feedback endpoint `POST /fraud/feedback` + optional external ML webhook adapter `FRAUD_EXTERNAL_ML_ENDPOINT`)
--   [ ] Full OpenTelemetry/Zipkin distributed tracing export (`X-Correlation-Id` propagation implemented at Gateway; tracing bridge dependency requires online download)
--   [x] Kubernetes deployment manifests (`k8s/` Kustomize manifests with probes, resource limits, PVC, and TLS Ingress)
-
-------------------------------------------------------------------------
-
 ## Purpose
 
 Demonstrates distributed system design, Saga orchestration,
@@ -170,4 +163,6 @@ observability, and concurrency handling in a microservices architecture.
 -   [x] Creating new Auth_Service for Username/Password Auth
 -   [x] Passing the requests' data and responses' data through the data with the auth header (`X-Authenticated-User`, `X-Authenticated-Roles`, `X-Correlation-Id`)
 -   [x] Implementing refreshToken logic for logout and session management.
+-   [x] Full OpenTelemetry/Zipkin distributed tracing export (`micrometer-tracing-bridge-otel`, `opentelemetry-exporter-zipkin`, Kafka observation, W3C `traceparent` + `X-Correlation-Id`, Zipkin in `docker-compose.yaml`)
+-   [ ] ML-based fraud detector using Python (consuming transaction events for real-time scoring)
 

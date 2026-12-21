@@ -1,7 +1,9 @@
 package microbank.common.kafka;
 
+import io.micrometer.observation.ObservationRegistry;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -22,6 +24,9 @@ public class KafkaProducerConfig {
     @Value("${spring.kafka.bootstrap-servers:${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}}")
     private String bootstrapAddress;
 
+    @Value("${spring.kafka.template.observation-enabled:true}")
+    private boolean observationEnabled;
+
     @Bean
     @ConditionalOnMissingBean
     public ProducerFactory<String, Object> producerFactory() {
@@ -36,7 +41,15 @@ public class KafkaProducerConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public KafkaTemplate<String, Object> kafkaTemplate() {
-        return new KafkaTemplate<>(producerFactory());
+    public KafkaTemplate<String, Object> kafkaTemplate(
+            ProducerFactory<String, Object> producerFactory,
+            ObjectProvider<ObservationRegistry> observationRegistryProvider) {
+        KafkaTemplate<String, Object> template = new KafkaTemplate<>(producerFactory);
+        template.setObservationEnabled(observationEnabled);
+        ObservationRegistry registry = observationRegistryProvider.getIfAvailable();
+        if (registry != null) {
+            template.setObservationRegistry(registry);
+        }
+        return template;
     }
 }
