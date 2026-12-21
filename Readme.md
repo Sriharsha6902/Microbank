@@ -27,14 +27,14 @@ handling, and event-driven architecture.
 ## Architecture
 
 ### Core Services
--   Orchestrator Service -- coordinates distributed transactions using
-    Saga pattern
--   Account Service -- manages user accounts and balances
--   Transaction Service -- handles transfers and idempotency
--   Ledger Service -- maintains immutable transaction records
--   Notification Service -- sends alerts based on events
--   Fraud Detection Service (Planned) -- analyzes suspicious activity
--   Load Service (Planned) -- manages loans of account holders
+-   Orchestrator Service (`orchestrator-service`) -- coordinates distributed transactions using Saga pattern with compensation
+-   Account Service (`account-service`) -- manages user accounts, optimistic-locked balances, debit/credit APIs
+-   Transaction Service (`transaction-service`) -- handles idempotent transfers, withdrawals, deposits, and `TransactionCompletedEvent`
+-   Ledger Service (`ledger-service`) -- maintains immutable double-entry transaction records and emits `ledger-events`
+-   Notification Service (`notification-service`) -- sends idempotent email alerts for account, transaction, ledger, fraud, and loan events
+-   Fraud Detection Service (`fraud-service`) -- rule-based risk scoring (high value, round amount, velocity spikes) and `fraud-events`
+-   Loan Service (`loan-analytics-service`) -- loan applications, EMI calculation (`BigDecimal`), approval, disbursement, and repayments
+-   Auth Service (`auth-service`) -- username/password auth (BCrypt), JWT access tokens, rotating refresh tokens, logout/session management
 
 ------------------------------------------------------------------------
 
@@ -79,7 +79,7 @@ retries.
 Kafka enables loose coupling and asynchronous processing.
 -   Transaction → Ledger
 -   Transaction → Notification
--   Transaction → Fraud Analysis(Planned)
+-   Transaction → Fraud Analysis (`fraud-events`)
 
 ### Concurrency
 
@@ -96,13 +96,19 @@ IO-bound operations.
 ## Project Structure
 
 microbanking-application\
-├── account-service\
-├── transaction-service\
-├── ledger-service\
-├── notification-service\
-├── orchestrator-service\
-├── gateway-service\
-├── config-service
+├── common-lib\
+├── config_service\
+├── auth_service\
+├── account_service\
+├── transaction_service\
+├── ledger_service\
+├── notification_service\
+├── loan_service\
+├── orchestrator_service\
+├── fraud_service\
+├── gateway_service\
+├── k8s\
+└── prometheus\
 
 ------------------------------------------------------------------------
 
@@ -145,9 +151,9 @@ microbanking-application\
 
 ## Future Enhancements
 
--   ML-based fraud detection
--   Distributed tracing
--   Kubernetes deployment
+-   [ ] ML-based fraud detection (rule-based `fraud-service` scoring implemented; ML model integration next)
+-   [ ] Full OpenTelemetry/Zipkin distributed tracing export (`X-Correlation-Id` propagation implemented at Gateway; tracing bridge dependency requires online download)
+-   [x] Kubernetes deployment manifests (`k8s/` Kustomize manifests added)
 
 ------------------------------------------------------------------------
 
@@ -157,12 +163,11 @@ Demonstrates distributed system design, Saga orchestration,
 observability, and concurrency handling in a microservices architecture.
 
 ## TO-DO
-Ledger-service completion
-Ledger-events in notification and ledger services
-TransactionCompletedEvent on any completion of transaction - To ledger to make the corresponding entries
-
-Gateway routes initialization and Gateway JWT validation
-Creating new Auth_Service for Username/Password Auth
-Passing the requests' data and responses' data through the data with the auth header
-Implementing refreshToken logic for logout and session management.
+-   [x] Ledger-service completion
+-   [x] Ledger-events in notification and ledger services
+-   [x] TransactionCompletedEvent on any completion of transaction - To ledger to make the corresponding entries
+-   [x] Gateway routes initialization and Gateway JWT validation
+-   [x] Creating new Auth_Service for Username/Password Auth
+-   [x] Passing the requests' data and responses' data through the data with the auth header (`X-Authenticated-User`, `X-Authenticated-Roles`, `X-Correlation-Id`)
+-   [x] Implementing refreshToken logic for logout and session management.
 

@@ -1,26 +1,29 @@
 server:
-  port: 8888
+  port: ${SERVER_PORT:8888}
 
 spring:
   application:
     name: config-service
   cloud:
+    consul:
+      host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
+      port: ${SPRING_CLOUD_CONSUL_PORT:8500}
     config:
       server:
         git:
-          uri: https://github.com/Sriharsha6902/myconfigsformicrobankingapp.git
-          username: Sriharsha6902
-          default-label: main
-          password: ${PAT}
+          uri: ${CONFIG_GIT_URI:https://github.com/Sriharsha6902/myconfigsformicrobankingapp.git}
+          username: ${CONFIG_GIT_USERNAME:Sriharsha6902}
+          default-label: ${CONFIG_GIT_BRANCH:main}
+          password: ${PAT:}
   security:
     user:
-      name: admin
-      password: harsha123
+      name: ${CONFIG_SERVER_USER:admin}
+      password: ${CONFIG_SERVER_PASSWORD:change-me}
 management:
   endpoints:
     web:
       exposure:
-        include: "*"
+        include: health,info,prometheus
   endpoint:
     prometheus:
       access: read_only
