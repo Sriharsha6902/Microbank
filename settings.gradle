@@ -9,4 +9,6 @@ include "config_service"
 include "loan_service"
 include "orchestrator_service"
 include "ledger_service"
+include "auth_service"
+include "fraud_service"
 
