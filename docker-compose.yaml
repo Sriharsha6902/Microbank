@@ -303,6 +303,7 @@ services:
       CONFIG_SERVER_PASSWORD: ${CONFIG_SERVER_PASSWORD:-change-me}
       INTERNAL_AUTH_ENABLED: "true"
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-microbank-dev-internal-secret-must-be-at-least-32-bytes}
+      FRAUD_EXTERNAL_ML_ENDPOINT: ${FRAUD_EXTERNAL_ML_ENDPOINT:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -14,8 +14,9 @@ public class FraudKafkaListener {
 
     @KafkaListener(topics = KafkaTopics.TRANSACTION_EVENTS, groupId = "${spring.kafka.consumer.group-id:fraud-service}")
     public void onTransaction(TransactionCompletedEvent event) {
-        if (event != null) {
-            fraudService.evaluate(event);
+        if (event == null || "FAILED".equalsIgnoreCase(event.status())) {
+            return;
         }
+        fraudService.evaluate(event);
     }
 }

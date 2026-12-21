@@ -32,7 +32,7 @@ handling, and event-driven architecture.
 -   Transaction Service (`transaction-service`) -- handles idempotent transfers, withdrawals, deposits, and `TransactionCompletedEvent`
 -   Ledger Service (`ledger-service`) -- maintains immutable double-entry transaction records and emits `ledger-events`
 -   Notification Service (`notification-service`) -- sends idempotent email alerts for account, transaction, ledger, fraud, and loan events
--   Fraud Detection Service (`fraud-service`) -- rule-based risk scoring (high value, round amount, velocity spikes) and `fraud-events`
+-   Fraud Detection Service (`fraud-service`) -- ML-based online logistic regression scoring (`logAmount`, `amountToMeanRatio`, velocity, round amount, off-hours, new counterparty) with SGD feedback, external ML sidecar adapter, PostgreSQL persistence, and `fraud-events`
 -   Loan Service (`loan-analytics-service`) -- loan applications, EMI calculation (`BigDecimal`), approval, disbursement, and repayments
 -   Auth Service (`auth-service`) -- username/password auth (BCrypt), JWT access tokens, rotating refresh tokens, logout/session management
 
@@ -77,9 +77,9 @@ retries.
 ### Event-Driven Architecture
 
 Kafka enables loose coupling and asynchronous processing.
--   Transaction â†’ Ledger
--   Transaction â†’ Notification
--   Transaction â†’ Fraud Analysis (`fraud-events`)
+-   Transaction → Ledger
+-   Transaction → Notification
+-   Transaction → Fraud Analysis (`fraud-events`)
 
 ### Concurrency
 
@@ -96,19 +96,19 @@ IO-bound operations.
 ## Project Structure
 
 microbanking-application\
-â”œâ”€â”€ common-lib\
-â”œâ”€â”€ config_service\
-â”œâ”€â”€ auth_service\
-â”œâ”€â”€ account_service\
-â”œâ”€â”€ transaction_service\
-â”œâ”€â”€ ledger_service\
-â”œâ”€â”€ notification_service\
-â”œâ”€â”€ loan_service\
-â”œâ”€â”€ orchestrator_service\
-â”œâ”€â”€ fraud_service\
-â”œâ”€â”€ gateway_service\
-â”œâ”€â”€ k8s\
-â””â”€â”€ prometheus\
+├── common-lib\
+├── config_service\
+├── auth_service\
+├── account_service\
+├── transaction_service\
+├── ledger_service\
+├── notification_service\
+├── loan_service\
+├── orchestrator_service\
+├── fraud_service\
+├── gateway_service\
+├── k8s\
+└── prometheus\
 
 ------------------------------------------------------------------------
 
@@ -129,13 +129,13 @@ microbanking-application\
 
 ## API Flow Example
 
-1.  Client â†’ API Gateway
+1.  Client → API Gateway
 2.  Orchestrator Service initiates Saga
 3.  Transaction Service processes debit/credit
 4.  Account Service updates balances
 5.  Events published via Kafka
 6.  Ledger + Notification services consume
-7.  On failure â†’ Orchestrator triggers compensation
+7.  On failure → Orchestrator triggers compensation
 
 ------------------------------------------------------------------------
 
@@ -151,7 +151,7 @@ microbanking-application\
 
 ## Future Enhancements
 
--   [ ] ML-based fraud detection (rule-based `fraud-service` scoring implemented; ML model integration next)
+-   [x] ML-based fraud detection (embedded online logistic regression + SGD feedback endpoint `POST /fraud/feedback` + optional external ML webhook adapter `FRAUD_EXTERNAL_ML_ENDPOINT`)
 -   [ ] Full OpenTelemetry/Zipkin distributed tracing export (`X-Correlation-Id` propagation implemented at Gateway; tracing bridge dependency requires online download)
 -   [x] Kubernetes deployment manifests (`k8s/` Kustomize manifests with probes, resource limits, PVC, and TLS Ingress)
 
