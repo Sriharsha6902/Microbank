@@ -28,7 +28,7 @@ For architecture background and the 1,000 req/sec `target` profile, see [README.
 Set `JAVA_HOME` in your PowerShell session:
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\Sriharsha\.jdks\graalvm-jdk-21.0.7"
+$env:JAVA_HOME = "<your jdk path>"
 ```
 
 ## Option A: Dry Check Without Docker (Module Unit Tests)

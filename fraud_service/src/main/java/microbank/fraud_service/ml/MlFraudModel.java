@@ -54,7 +54,7 @@ public class MlFraudModel {
             }
         }
         double prob = sigmoid(logit);
-        int score = (int) Math.round(Math.max(0.0, Math.min(1.0, prob)) * 100.0);
+        int score = (int) Math.round(Math.clamp(prob, 0.0, 1.0) * 100.0);
         return new Prediction(prob, score, contributions, topFeature);
     }
 
