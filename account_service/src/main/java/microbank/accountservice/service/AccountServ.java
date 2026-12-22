@@ -116,7 +116,7 @@ public class AccountServ {
     @Transactional
     public AccountResponse debitAccount(String accountId, BalanceUpdateRequest req) {
         AccountEntity existing = findEntity(accountId);
-        if (req.referenceId() != null && !req.referenceId().isBlank() && operationRepo.existsById(req.referenceId())) {
+        if (isIdempotentReplay(req.referenceId(), accountId, "DEBIT")) {
             return toResponse(existing, "Account Debit Already Processed");
         }
         requireActive(existing);
@@ -135,7 +135,7 @@ public class AccountServ {
     @Transactional
     public AccountResponse creditAccount(String accountId, BalanceUpdateRequest req) {
         AccountEntity existing = findEntity(accountId);
-        if (req.referenceId() != null && !req.referenceId().isBlank() && operationRepo.existsById(req.referenceId())) {
+        if (isIdempotentReplay(req.referenceId(), accountId, "CREDIT")) {
             return toResponse(existing, "Account Credit Already Processed");
         }
         requireActive(existing);
@@ -146,6 +146,22 @@ public class AccountServ {
         AccountEntity saved = accountRepo.save(existing);
         enqueueOutbox(CommonEnums.ACCOUNT_CREDITED.getValue(), saved);
         return toResponse(saved, "Account Credited");
+    }
+
+    private boolean isIdempotentReplay(String referenceId, String accountId, String operationType) {
+        if (referenceId == null || referenceId.isBlank()) {
+            return false;
+        }
+        BalanceOperationEntity prior = operationRepo.findById(referenceId).orElse(null);
+        if (prior == null) {
+            return false;
+        }
+        if (!prior.getAccountId().equals(accountId) || !prior.getOperationType().equals(operationType)) {
+            throw new AccountUpdateException(
+                    "Reference ID " + referenceId + " already used for "
+                            + prior.getOperationType() + " on account " + prior.getAccountId());
+        }
+        return true;
     }
 
     @Transactional(readOnly = true)

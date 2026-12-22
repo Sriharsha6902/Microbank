@@ -60,8 +60,8 @@ class TransactionServiceApplicationTests {
         TransactionResDto res = service.transferAmount(tx);
         assertEquals(TransactionStatus.SUCCESS, res.getStatus());
         assertEquals(new BigDecimal("125.5000"), res.getAmount());
-        verify(accountClient).debit("ACC1", new BigDecimal("125.5000"), tx.getTransactionId(), "rent");
-        verify(accountClient).credit("ACC2", new BigDecimal("125.5000"), tx.getTransactionId(), "rent");
+        verify(accountClient).debit("ACC1", new BigDecimal("125.5000"), tx.getTransactionId() + "-DEBIT", "rent");
+        verify(accountClient).credit("ACC2", new BigDecimal("125.5000"), tx.getTransactionId() + "-CREDIT", "rent");
 
         ArgumentCaptor<OutboxEventEntity> captor = ArgumentCaptor.forClass(OutboxEventEntity.class);
         verify(outboxRepo).save(captor.capture());

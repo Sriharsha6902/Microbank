@@ -67,12 +67,12 @@ public class TransferSagaService {
             participantClient.verifyAccount(req.toAccountId());
             steps.add("VERIFIED_TARGET");
 
-            participantClient.debitAccount(req.fromAccountId(), amount, sagaId, req.description());
+            participantClient.debitAccount(req.fromAccountId(), amount, sagaId + "-DEBIT", req.description());
             debited = true;
             steps.add("DEBITED_SOURCE");
             persistSteps(saga, SagaStatus.IN_PROGRESS, steps, null);
 
-            participantClient.creditAccount(req.toAccountId(), amount, sagaId, req.description());
+            participantClient.creditAccount(req.toAccountId(), amount, sagaId + "-CREDIT", req.description());
             steps.add("CREDITED_TARGET");
 
             String email = participantClient.fetchAccountEmail(req.fromAccountId());

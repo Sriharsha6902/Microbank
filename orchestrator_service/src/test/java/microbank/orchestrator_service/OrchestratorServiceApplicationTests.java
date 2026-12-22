@@ -49,6 +49,8 @@ class OrchestratorServiceApplicationTests {
         assertEquals(SagaStatus.COMPLETED, res.status());
         assertEquals(new BigDecimal("50.0000"), res.amount());
         assertTrue(res.steps().contains("CREDITED_TARGET"));
+        verify(participantClient).debitAccount("ACC1", new BigDecimal("50.0000"), res.sagaId() + "-DEBIT", "pay");
+        verify(participantClient).creditAccount("ACC2", new BigDecimal("50.0000"), res.sagaId() + "-CREDIT", "pay");
         verify(participantClient).recordTransaction("ACC1", "ACC2", new BigDecimal("50.0000"), "pay", "k1");
         verify(outboxRepo).save(any(OutboxEventEntity.class));
     }

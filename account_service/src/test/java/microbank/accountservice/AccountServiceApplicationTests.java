@@ -9,6 +9,7 @@ import microbank.accountservice.dtos.AccountUpdateRequest;
 import microbank.accountservice.dtos.BalanceUpdateRequest;
 import microbank.accountservice.entity.AccountEntity;
 import microbank.accountservice.entity.AccountStatus;
+import microbank.accountservice.entity.BalanceOperationEntity;
 import microbank.accountservice.entity.OutboxEventEntity;
 import microbank.accountservice.exceptions.AccountAlreadyExistsException;
 import microbank.accountservice.exceptions.AccountNotFoundException;
@@ -83,8 +84,11 @@ class AccountServiceTests {
                 .accountId("ACC1").username("alice").firstName("Alice").lastName("Doe")
                 .contactNo("123").email("alice@example.com").balance(new BigDecimal("100.0000"))
                 .status(AccountStatus.ACTIVE).version(0L).build();
+        BalanceOperationEntity prior = BalanceOperationEntity.builder()
+                .referenceId("ref-1").accountId("ACC1").operationType("DEBIT")
+                .amount(new BigDecimal("25.2500")).build();
         when(accountRepo.findById("ACC1")).thenReturn(Optional.of(stored));
-        when(operationRepo.existsById("ref-1")).thenReturn(false).thenReturn(true);
+        when(operationRepo.findById("ref-1")).thenReturn(Optional.empty()).thenReturn(Optional.of(prior));
         when(accountRepo.save(any(AccountEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         AccountResponse first = accountServ.debitAccount("ACC1", new BalanceUpdateRequest(new BigDecimal("25.25"), "ref-1", "wd"));
@@ -92,6 +96,22 @@ class AccountServiceTests {
         AccountResponse replay = accountServ.debitAccount("ACC1", new BalanceUpdateRequest(new BigDecimal("25.25"), "ref-1", "wd"));
         assertEquals(new BigDecimal("74.7500"), replay.balance());
         verify(accountRepo, times(1)).save(any());
+    }
+
+    @Test
+    void creditRejectsReferenceIdAlreadyUsedForDebit() {
+        AccountEntity target = AccountEntity.builder()
+                .accountId("ACC2").username("bob").balance(new BigDecimal("50.0000"))
+                .status(AccountStatus.ACTIVE).version(0L).build();
+        BalanceOperationEntity priorDebit = BalanceOperationEntity.builder()
+                .referenceId("tx-1").accountId("ACC1").operationType("DEBIT")
+                .amount(new BigDecimal("25.0000")).build();
+        when(accountRepo.findById("ACC2")).thenReturn(Optional.of(target));
+        when(operationRepo.findById("tx-1")).thenReturn(Optional.of(priorDebit));
+
+        assertThrows(AccountUpdateException.class,
+                () -> accountServ.creditAccount("ACC2", new BalanceUpdateRequest(new BigDecimal("25.00"), "tx-1", "xfer")));
+        verify(accountRepo, never()).save(any());
     }
 
     @Test

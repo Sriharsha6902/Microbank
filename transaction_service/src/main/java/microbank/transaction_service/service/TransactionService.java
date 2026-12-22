@@ -76,9 +76,9 @@ public class TransactionService {
 
         boolean debited = false;
         try {
-            accountClient.debit(tx.getFromAccountId(), amount, tx.getTransactionId(), tx.getDescription());
+            accountClient.debit(tx.getFromAccountId(), amount, tx.getTransactionId() + "-DEBIT", tx.getDescription());
             debited = true;
-            accountClient.credit(tx.getToAccountId(), amount, tx.getTransactionId(), tx.getDescription());
+            accountClient.credit(tx.getToAccountId(), amount, tx.getTransactionId() + "-CREDIT", tx.getDescription());
             String email = accountClient.fetchAccountEmail(tx.getFromAccountId());
             return completeAndEnqueue(tx, TransactionStatus.SUCCESS, null, email);
         } catch (Exception ex) {
