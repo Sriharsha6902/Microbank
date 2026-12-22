@@ -38,7 +38,10 @@ public class MicrobankClient {
             return new AuthSession(user, config.authToken());
         }
         String username = config.username().isBlank() ? "ltuser_" + runId : config.username();
-        String password = config.password();
+        return authenticateUser(username, config.password(), "lt-auth-" + runId);
+    }
+
+    public AuthSession authenticateUser(String username, String password, String correlationId) {
         String email = username + "@microbank.local";
 
         Map<String, Object> registerBody = new LinkedHashMap<>();
@@ -46,7 +49,7 @@ public class MicrobankClient {
         registerBody.put("email", email);
         registerBody.put("password", password);
 
-        CallResult reg = send("POST", "/auth/register", MiniJson.stringify(registerBody), null, null, "lt-auth-" + runId);
+        CallResult reg = send("POST", "/auth/register", MiniJson.stringify(registerBody), null, null, correlationId);
         if (reg.status() >= 200 && reg.status() < 300) {
             Map<String, Object> parsed = MiniJson.parseObject(reg.body());
             return new AuthSession(username, MiniJson.getString(parsed, "accessToken"));
@@ -56,12 +59,12 @@ public class MicrobankClient {
         Map<String, Object> loginBody = new LinkedHashMap<>();
         loginBody.put("username", username);
         loginBody.put("password", password);
-        CallResult login = send("POST", "/auth/login", MiniJson.stringify(loginBody), null, null, "lt-login-" + runId);
+        CallResult login = send("POST", "/auth/login", MiniJson.stringify(loginBody), null, null, correlationId + "-login");
         if (login.status() >= 200 && login.status() < 300) {
             Map<String, Object> parsed = MiniJson.parseObject(login.body());
             return new AuthSession(username, MiniJson.getString(parsed, "accessToken"));
         }
-        throw new IllegalStateException("Authentication failed: register=" + reg.status() + " " + reg.body()
+        throw new IllegalStateException("Authentication failed for " + username + ": register=" + reg.status() + " " + reg.body()
                 + ", login=" + login.status() + " " + login.body());
     }
 
@@ -71,7 +74,7 @@ public class MicrobankClient {
         body.put("firstName", "Load");
         body.put("lastName", "User" + index);
         body.put("contactNo", String.format("90000%05d", index % 100000));
-        body.put("email", username + "." + index + "@microbank.local");
+        body.put("email", username + "@microbank.local");
         body.put("initialBalance", LoadTestConfig.money(initialBalance));
 
         CallResult res = send("POST", "/account/create", MiniJson.stringify(body), token, null,

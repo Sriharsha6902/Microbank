@@ -126,6 +126,9 @@ class LoadTestModuleTest {
         private final HttpServer server;
         private final AtomicInteger accSeq = new AtomicInteger(1);
         private final Map<String, BigDecimal> balances = new ConcurrentHashMap<>();
+        private final Map<String, String> ownersByAccount = new ConcurrentHashMap<>();
+        private final Set<String> usedUsernames = ConcurrentHashMap.newKeySet();
+        private final Set<String> usedEmails = ConcurrentHashMap.newKeySet();
         private final Map<String, Long> ledgerCounts = new ConcurrentHashMap<>();
         private final Set<String> processedKeys = ConcurrentHashMap.newKeySet();
         private final Object txLock = new Object();
@@ -155,17 +158,31 @@ class LoadTestModuleTest {
 
         private void handleAuth(HttpExchange ex) throws IOException {
             echoCorrelation(ex);
-            writeJson(ex, 201, Map.of("accessToken", "mock-jwt-token", "username", "ltunit"));
+            Map<String, Object> req = MiniJson.parseObject(readBody(ex));
+            String username = MiniJson.getString(req, "username");
+            writeJson(ex, 201, Map.of("accessToken", "mock-jwt-" + username, "username", username));
         }
 
         private void handleCreateAccount(HttpExchange ex) throws IOException {
             echoCorrelation(ex);
             Map<String, Object> req = MiniJson.parseObject(readBody(ex));
+            String username = MiniJson.getString(req, "username");
+            String email = MiniJson.getString(req, "email");
+            // Mirror real account_service UNIQUE(username) and UNIQUE(email) constraints
+            if (!usedUsernames.add(username)) {
+                writeJson(ex, 409, Map.of("message", "Account already exists with this username", "success", false));
+                return;
+            }
+            if (!usedEmails.add(email)) {
+                writeJson(ex, 409, Map.of("message", "Account already exists with this email address", "success", false));
+                return;
+            }
             String id = "ACC" + accSeq.getAndIncrement();
             BigDecimal initial = LoadTestConfig.money(MiniJson.getDecimal(req, "initialBalance"));
             balances.put(id, initial);
+            ownersByAccount.put(id, "mock-jwt-" + username);
             ledgerCounts.put(id, 0L);
-            writeJson(ex, 201, Map.of("accountId", id, "balance", initial, "success", true));
+            writeJson(ex, 201, Map.of("accountId", id, "username", username, "balance", initial, "success", true));
         }
 
         private void handleGetAccount(HttpExchange ex) throws IOException {
@@ -175,6 +192,12 @@ class LoadTestModuleTest {
             BigDecimal bal = balances.get(id);
             if (bal == null) {
                 writeJson(ex, 404, Map.of("error", "Not found"));
+                return;
+            }
+            String auth = ex.getRequestHeaders().getFirst("Authorization");
+            String expectedBearer = "Bearer " + ownersByAccount.get(id);
+            if (!expectedBearer.equals(auth)) {
+                writeJson(ex, 403, Map.of("error", "Forbidden"));
                 return;
             }
             writeJson(ex, 200, Map.of("accountId", id, "balance", bal, "success", true));

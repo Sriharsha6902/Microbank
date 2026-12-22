@@ -21,7 +21,7 @@ For architecture background and the 1,000 req/sec `target` profile, see [README.
 
 ## Prerequisites
 
-- Java 21 (on this machine: `C:\Users\Sriharsha\.jdks\graalvm-jdk-21.0.7`)
+- Java 21+
 - Docker Desktop running (for the full-stack smoke test; unit tests need no Docker)
 - Ports free on localhost: `5432`, `8080`–`8088`, `8500`, `9092`, `29092`, `9411`
 

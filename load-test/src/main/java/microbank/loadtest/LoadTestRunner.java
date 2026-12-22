@@ -26,18 +26,28 @@ public class LoadTestRunner {
 
     public ReportWriter.LoadTestReport run() throws IOException {
         String runId = Long.toString(Instant.now().toEpochMilli(), 36);
-        MicrobankClient.AuthSession session = client.authenticate(runId);
-        String token = session.accessToken();
+        boolean sharedTokenMode = config.authToken() != null && !config.authToken().isBlank();
+        String baseUser = config.username().isBlank() ? "ltuser_" + runId : config.username();
 
-        // 1. Seed accounts and record authoritative baseline balances & ledger counts
+        // 1. Seed one unique user + account per slot (account_service enforces 1 account per username/email)
         List<String> accounts = new ArrayList<>(config.accountCount());
+        Map<String, String> accountTokens = new HashMap<>(config.accountCount());
         Map<String, BigDecimal> balancesBefore = new LinkedHashMap<>();
         long ledgerEntriesBefore = 0L;
         for (int i = 0; i < config.accountCount(); i++) {
-            String accId = client.createAccount(token, session.username(), i, config.initialBalance(), runId);
+            String accountUser = baseUser + "_" + i;
+            String accountToken;
+            if (sharedTokenMode) {
+                accountToken = config.authToken();
+            } else {
+                accountToken = client.authenticateUser(accountUser, config.password(), "lt-auth-" + runId + "-" + i)
+                        .accessToken();
+            }
+            String accId = client.createAccount(accountToken, accountUser, i, config.initialBalance(), runId);
             accounts.add(accId);
-            balancesBefore.put(accId, client.fetchBalance(token, accId, "lt-bal0-" + runId + "-" + i));
-            ledgerEntriesBefore += client.fetchLedgerEntryCount(token, accId, "lt-led0-" + runId + "-" + i);
+            accountTokens.put(accId, accountToken);
+            balancesBefore.put(accId, client.fetchBalance(accountToken, accId, "lt-bal0-" + runId + "-" + i));
+            ledgerEntriesBefore += client.fetchLedgerEntryCount(accountToken, accId, "lt-led0-" + runId + "-" + i);
         }
 
         // 2. Shared concurrent metrics & idempotency ledger
@@ -70,7 +80,7 @@ public class LoadTestRunner {
                     MicrobankClient.CallResult res;
                     if (rng.nextDouble() < config.readRatio()) {
                         String accountId = pickAccount(accounts, hotCount, config.hotAccountBias(), rng);
-                        res = client.getAccount(token, accountId, corrId);
+                        res = client.getAccount(accountTokens.get(accountId), accountId, corrId);
                     } else {
                         boolean doReplay = !replayPool.isEmpty() && rng.nextDouble() < config.duplicateReplayRatio();
                         MicrobankClient.TransferRequest tx;
@@ -85,7 +95,7 @@ public class LoadTestRunner {
                             String key = "lt-" + runId + "-tx-" + seq;
                             tx = new MicrobankClient.TransferRequest(from, to, amount, key);
                         }
-                        res = client.transfer(token, tx, corrId);
+                        res = client.transfer(accountTokens.get(tx.fromAccountId()), tx, corrId);
                         if (isTransferCommitted(res)) {
                             committedByKey.putIfAbsent(tx.idempotencyKey(), tx);
                             if (!doReplay && replayPool.size() < 5000) {
@@ -123,13 +133,13 @@ public class LoadTestRunner {
 
         // 5. Wait/poll settling window for async Kafka consumers (ledger-service, etc.)
         long expectedLedgerAfter = ledgerEntriesBefore + (committedByKey.size() * 2L);
-        long ledgerEntriesAfter = waitForLedgerSettling(token, accounts, expectedLedgerAfter, runId);
+        long ledgerEntriesAfter = waitForLedgerSettling(accountTokens, accounts, expectedLedgerAfter, runId);
 
         // 6. Read final balances and run exact BigDecimal invariants
         Map<String, BigDecimal> balancesAfter = new LinkedHashMap<>();
         for (int i = 0; i < accounts.size(); i++) {
             String accId = accounts.get(i);
-            balancesAfter.put(accId, client.fetchBalance(token, accId, "lt-bal1-" + runId + "-" + i));
+            balancesAfter.put(accId, client.fetchBalance(accountTokens.get(accId), accId, "lt-bal1-" + runId + "-" + i));
         }
 
         InvariantChecker.Evidence evidence = new InvariantChecker.Evidence(
@@ -181,14 +191,15 @@ public class LoadTestRunner {
         return report;
     }
 
-    private long waitForLedgerSettling(String token, List<String> accounts, long targetEntries, String runId) {
+    private long waitForLedgerSettling(Map<String, String> accountTokens, List<String> accounts, long targetEntries, String runId) {
         long deadline = System.currentTimeMillis() + (config.settleTimeoutSeconds() * 1000L);
         long lastCount = 0L;
         int attempt = 0;
         while (true) {
             long sum = 0L;
             for (int i = 0; i < accounts.size(); i++) {
-                sum += client.fetchLedgerEntryCount(token, accounts.get(i),
+                String accId = accounts.get(i);
+                sum += client.fetchLedgerEntryCount(accountTokens.get(accId), accId,
                         "lt-settle-" + runId + "-" + attempt + "-" + i);
             }
             lastCount = sum;
@@ -212,7 +223,9 @@ public class LoadTestRunner {
             Map<String, Object> parsed = MiniJson.parseObject(res.body());
             String status = MiniJson.getString(parsed, "status");
             if (status == null) return true;
-            return !"FAILED".equalsIgnoreCase(status) && !"COMPENSATED".equalsIgnoreCase(status);
+            return !"FAILED".equalsIgnoreCase(status)
+                    && !"COMPENSATED".equalsIgnoreCase(status)
+                    && !"REVERSED".equalsIgnoreCase(status);
         } catch (Exception ignored) {
             return true;
         }
