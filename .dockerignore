@@ -1,0 +1,14 @@
+.git
+.github
+.gradle
+.idea
+.vscode
+**/build
+**/.gradle
+docs
+k8s
+load-test
+prometheus
+tools
+*.md
+*.iml

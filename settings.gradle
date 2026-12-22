@@ -1,14 +1,23 @@
 rootProject.name = "microbanking-application"
 
-include "common-lib"
-include "account_service"
-include "transaction_service"
-include "notification_service"
-include "gateway_service"
-include "config_service"
-include "loan_service"
-include "orchestrator_service"
-include "ledger_service"
-include "auth_service"
-include "fraud_service"
+// Only include subproject directories present in the current workspace.
+// This keeps full local multi-project builds intact while allowing Gradle 9
+// single-service Docker builds that copy only the target service (and common-lib).
+[
+    "common-lib",
+    "account_service",
+    "transaction_service",
+    "notification_service",
+    "gateway_service",
+    "config_service",
+    "loan_service",
+    "orchestrator_service",
+    "ledger_service",
+    "auth_service",
+    "fraud_service"
+].each { module ->
+    if (new File(settingsDir, module).isDirectory()) {
+        include module
+    }
+}
 

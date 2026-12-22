@@ -4,7 +4,7 @@ COPY gradlew settings.gradle ./
 COPY gradle/ gradle/
 COPY common-lib/ common-lib/
 COPY notification_service/ notification_service/
-RUN chmod +x ./gradlew && ./gradlew :notification_service:bootJar --no-daemon
+RUN --mount=type=cache,id=microbank-gradle,target=/root/.gradle,sharing=locked chmod +x ./gradlew && ./gradlew :notification_service:bootJar --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
