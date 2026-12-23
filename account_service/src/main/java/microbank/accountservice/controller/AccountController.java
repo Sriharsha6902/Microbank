@@ -6,6 +6,8 @@ import microbank.accountservice.dtos.AccountCreateRequest;
 import microbank.accountservice.dtos.AccountResponse;
 import microbank.accountservice.dtos.AccountUpdateRequest;
 import microbank.accountservice.dtos.BalanceUpdateRequest;
+import microbank.accountservice.dtos.TransferRequest;
+import microbank.accountservice.dtos.TransferResponse;
 import microbank.accountservice.service.AccountServ;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -65,6 +67,13 @@ public class AccountController {
             throw new AccessDeniedException("Not authorized to credit this account");
         }
         return ResponseEntity.ok(service.creditAccount(accountId, request));
+    }
+
+    @PostMapping(value = "/transfer", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<TransferResponse> transfer(@Valid @RequestBody TransferRequest request,
+                                                     Authentication auth) {
+        enforceOwnership(request.fromAccountId(), auth);
+        return ResponseEntity.ok(service.transfer(request));
     }
 
     private void enforceOwnership(String accountId, Authentication auth) {

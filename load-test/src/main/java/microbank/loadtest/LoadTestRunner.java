@@ -225,7 +225,8 @@ public class LoadTestRunner {
             if (status == null) return true;
             return !"FAILED".equalsIgnoreCase(status)
                     && !"COMPENSATED".equalsIgnoreCase(status)
-                    && !"REVERSED".equalsIgnoreCase(status);
+                    && !"REVERSED".equalsIgnoreCase(status)
+                    && !"PENDING".equalsIgnoreCase(status);
         } catch (Exception ignored) {
             return true;
         }

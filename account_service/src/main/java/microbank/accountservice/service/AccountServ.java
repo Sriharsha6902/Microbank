@@ -7,6 +7,8 @@ import microbank.accountservice.dtos.AccountCreateRequest;
 import microbank.accountservice.dtos.AccountResponse;
 import microbank.accountservice.dtos.AccountUpdateRequest;
 import microbank.accountservice.dtos.BalanceUpdateRequest;
+import microbank.accountservice.dtos.TransferRequest;
+import microbank.accountservice.dtos.TransferResponse;
 import microbank.accountservice.entity.AccountEntity;
 import microbank.accountservice.entity.AccountStatus;
 import microbank.accountservice.entity.BalanceOperationEntity;
@@ -115,7 +117,7 @@ public class AccountServ {
 
     @Transactional
     public AccountResponse debitAccount(String accountId, BalanceUpdateRequest req) {
-        AccountEntity existing = findEntity(accountId);
+        AccountEntity existing = findEntityForUpdate(accountId);
         if (isIdempotentReplay(req.referenceId(), accountId, "DEBIT")) {
             return toResponse(existing, "Account Debit Already Processed");
         }
@@ -134,7 +136,7 @@ public class AccountServ {
 
     @Transactional
     public AccountResponse creditAccount(String accountId, BalanceUpdateRequest req) {
-        AccountEntity existing = findEntity(accountId);
+        AccountEntity existing = findEntityForUpdate(accountId);
         if (isIdempotentReplay(req.referenceId(), accountId, "CREDIT")) {
             return toResponse(existing, "Account Credit Already Processed");
         }
@@ -146,6 +148,60 @@ public class AccountServ {
         AccountEntity saved = accountRepo.save(existing);
         enqueueOutbox(CommonEnums.ACCOUNT_CREDITED.getValue(), saved);
         return toResponse(saved, "Account Credited");
+    }
+
+    /**
+     * Atomically debits the source account and credits the destination account in a single
+     * PostgreSQL transaction using deterministic lock ordering (SELECT ... FOR UPDATE) to
+     * prevent deadlocks, lost updates, and partial transfers under high concurrency.
+     */
+    @Transactional
+    public TransferResponse transfer(TransferRequest req) {
+        if (req.fromAccountId().equals(req.toAccountId())) {
+            throw new IllegalArgumentException("fromAccountId and toAccountId must differ");
+        }
+        BigDecimal amount = MoneyUtils.requirePositive(req.amount());
+        String firstId = req.fromAccountId().compareTo(req.toAccountId()) < 0
+                ? req.fromAccountId() : req.toAccountId();
+        String secondId = firstId.equals(req.fromAccountId()) ? req.toAccountId() : req.fromAccountId();
+
+        AccountEntity first = findEntityForUpdate(firstId);
+        AccountEntity second = findEntityForUpdate(secondId);
+        AccountEntity from = req.fromAccountId().equals(firstId) ? first : second;
+        AccountEntity to = req.toAccountId().equals(firstId) ? first : second;
+
+        String debitRef = req.referenceId() + "-DEBIT";
+        String creditRef = req.referenceId() + "-CREDIT";
+        boolean debitDone = isIdempotentReplay(debitRef, from.getAccountId(), "DEBIT");
+        boolean creditDone = isIdempotentReplay(creditRef, to.getAccountId(), "CREDIT");
+        if (debitDone && creditDone) {
+            return new TransferResponse(from.getAccountId(), to.getAccountId(), amount,
+                    from.getBalance(), to.getBalance(), from.getEmail(),
+                    "Transfer Already Processed", true, true);
+        }
+        if (debitDone || creditDone) {
+            throw new AccountUpdateException("Inconsistent partial idempotency state for reference " + req.referenceId());
+        }
+
+        requireActive(from);
+        requireActive(to);
+        BigDecimal fromBal = MoneyUtils.requireNonNegative(from.getBalance());
+        BigDecimal toBal = MoneyUtils.requireNonNegative(to.getBalance());
+        if (fromBal.compareTo(amount) < 0) {
+            throw new InsufficientBalanceException("Insufficient balance for account " + from.getAccountId());
+        }
+
+        from.setBalance(MoneyUtils.normalize(fromBal.subtract(amount)));
+        to.setBalance(MoneyUtils.normalize(toBal.add(amount)));
+        recordOperation(debitRef, from.getAccountId(), "DEBIT", amount);
+        recordOperation(creditRef, to.getAccountId(), "CREDIT", amount);
+        AccountEntity savedFrom = accountRepo.save(from);
+        AccountEntity savedTo = accountRepo.save(to);
+        enqueueOutbox(CommonEnums.ACCOUNT_DEBITED.getValue(), savedFrom);
+        enqueueOutbox(CommonEnums.ACCOUNT_CREDITED.getValue(), savedTo);
+        return new TransferResponse(savedFrom.getAccountId(), savedTo.getAccountId(), amount,
+                savedFrom.getBalance(), savedTo.getBalance(), savedFrom.getEmail(),
+                "Transfer Completed", false, true);
     }
 
     private boolean isIdempotentReplay(String referenceId, String accountId, String operationType) {
@@ -190,6 +246,11 @@ public class AccountServ {
 
     private AccountEntity findEntity(String accountId) {
         return accountRepo.findById(accountId)
+                .orElseThrow(() -> new AccountNotFoundException("Account not found: " + accountId));
+    }
+
+    private AccountEntity findEntityForUpdate(String accountId) {
+        return accountRepo.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new AccountNotFoundException("Account not found: " + accountId));
     }
 

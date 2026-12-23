@@ -17,10 +17,12 @@ import microbank.transaction_service.exceptions.TransactionProcessingException;
 import microbank.transaction_service.repository.OutboxEventRepo;
 import microbank.transaction_service.repository.TransactionRepo;
 import microbank.transaction_service.util.TransactionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -56,11 +58,18 @@ public class TransactionService {
 
     /**
      * Intentionally NOT @Transactional so database connections are NOT held open across HTTP calls.
+     * Delegates debit+credit to account-service's single atomic POST /account/transfer endpoint
+     * (pessimistic locks in deterministic account-ID order + DB-level idempotency), eliminating
+     * partial transfers, lost updates, and compensation races under high concurrency.
      */
     public TransactionResDto transferAmount(TransactionEntity tx) {
         Optional<TransactionEntity> existing = findExistingByIdempotencyKey(tx.getIdempotencyKey());
         if (existing.isPresent()) {
-            return transactionUtils.mapFromEntity(existing.get());
+            TransactionEntity stored = existing.get();
+            if (stored.getStatus() == TransactionStatus.PENDING) {
+                return executeAtomicTransfer(stored);
+            }
+            return transactionUtils.mapFromEntity(stored);
         }
         validateAccount(tx.getFromAccountId(), "fromAccountId is required for transfer");
         validateAccount(tx.getToAccountId(), "toAccountId is required for transfer");
@@ -72,29 +81,41 @@ public class TransactionService {
         BigDecimal amount = MoneyUtils.requirePositive(tx.getAmount());
         tx.setAmount(amount);
         tx.setStatus(TransactionStatus.PENDING);
-        saveShortTx(tx);
-
-        boolean debited = false;
         try {
-            accountClient.debit(tx.getFromAccountId(), amount, tx.getTransactionId() + "-DEBIT", tx.getDescription());
-            debited = true;
-            accountClient.credit(tx.getToAccountId(), amount, tx.getTransactionId() + "-CREDIT", tx.getDescription());
-            String email = accountClient.fetchAccountEmail(tx.getFromAccountId());
-            return completeAndEnqueue(tx, TransactionStatus.SUCCESS, null, email);
-        } catch (Exception ex) {
-            String email = accountClient.fetchAccountEmail(tx.getFromAccountId());
-            if (debited) {
-                try {
-                    accountClient.credit(tx.getFromAccountId(), amount, tx.getTransactionId() + "-REV", "Compensation refund");
-                    completeAndEnqueue(tx, TransactionStatus.REVERSED, ex.getMessage(), email);
-                } catch (Exception compEx) {
-                    completeAndEnqueue(tx, TransactionStatus.FAILED, "Credit & compensation failed: " + compEx.getMessage(), email);
-                }
-            } else {
-                completeAndEnqueue(tx, TransactionStatus.FAILED, ex.getMessage(), email);
+            tx = saveShortTx(tx);
+        } catch (DataIntegrityViolationException dup) {
+            // Concurrent duplicate Idempotency-Key race: resolve cleanly via the winning row
+            TransactionEntity winner = findExistingByIdempotencyKey(tx.getIdempotencyKey())
+                    .orElseThrow(() -> new TransactionCreationException("Duplicate transaction idempotency key"));
+            if (winner.getStatus() == TransactionStatus.PENDING) {
+                return executeAtomicTransfer(winner);
             }
-            throw new TransactionProcessingException("Transfer failed: " + ex.getMessage());
+            return transactionUtils.mapFromEntity(winner);
         }
+
+        return executeAtomicTransfer(tx);
+    }
+
+    private TransactionResDto executeAtomicTransfer(TransactionEntity tx) {
+        Exception lastTransient = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                String email = accountClient.transfer(
+                        tx.getFromAccountId(), tx.getToAccountId(),
+                        tx.getAmount(), tx.getTransactionId(), tx.getDescription());
+                return completeAndEnqueue(tx, TransactionStatus.SUCCESS, null, email);
+            } catch (HttpClientErrorException clientEx) {
+                // 4xx from account-service guarantees the atomic DB transaction rolled back cleanly
+                completeAndEnqueue(tx, TransactionStatus.FAILED, clientEx.getMessage(), null);
+                throw new TransactionProcessingException("Transfer failed: " + clientEx.getMessage());
+            } catch (Exception transientEx) {
+                lastTransient = transientEx;
+                // Retry once safely using the exact same referenceId (idempotent in account-service)
+            }
+        }
+        // Leave status PENDING on unresolved transient failure so client retry resolves deterministically
+        throw new TransactionProcessingException("Transfer outcome pending due to transient error: "
+                + (lastTransient == null ? "unknown" : lastTransient.getMessage()));
     }
 
     public TransactionResDto withdrawAmount(TransactionEntity tx) {
@@ -185,8 +206,16 @@ public class TransactionService {
         tx.setProcessedAt(now);
         tx.setFailureReason(failureReason);
 
+        final TransactionEntity[] resolved = {tx};
         Runnable work = () -> {
+            Optional<TransactionEntity> currentOpt = transactionRepo.findById(tx.getTransactionId());
+            if (currentOpt.isPresent() && currentOpt.get().getStatus() != TransactionStatus.PENDING) {
+                // Already finalized by a racing retry with the same Idempotency-Key; skip duplicate outbox row
+                resolved[0] = currentOpt.get();
+                return;
+            }
             TransactionEntity saved = transactionRepo.save(tx);
+            resolved[0] = saved;
             String eventId = UUID.randomUUID().toString();
             TransactionCompletedEvent event = new TransactionCompletedEvent(
                     eventId,
@@ -221,6 +250,6 @@ public class TransactionService {
         } else {
             work.run();
         }
-        return transactionUtils.mapFromEntity(tx);
+        return transactionUtils.mapFromEntity(resolved[0]);
     }
 }

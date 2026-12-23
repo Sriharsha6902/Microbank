@@ -20,6 +20,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -47,10 +50,11 @@ class TransactionServiceApplicationTests {
     }
 
     @Test
-    void transferDebitsCreditsEnrichesEmailAndQueuesOutbox() {
+    void transferUsesAtomicAccountEndpointEnrichesEmailAndQueuesOutbox() {
         when(transactionRepo.findByIdempotencyKey("idem-1")).thenReturn(Optional.empty());
         when(transactionRepo.save(any(TransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(accountClient.fetchAccountEmail("ACC1")).thenReturn("alice@example.com");
+        when(accountClient.transfer(eq("ACC1"), eq("ACC2"), eq(new BigDecimal("125.5000")), anyString(), eq("rent")))
+                .thenReturn("alice@example.com");
 
         TransactionEntity tx = utils.mapFromDto(TransactionReqDto.builder()
                 .fromAccountId("ACC1").toAccountId("ACC2")
@@ -60,8 +64,7 @@ class TransactionServiceApplicationTests {
         TransactionResDto res = service.transferAmount(tx);
         assertEquals(TransactionStatus.SUCCESS, res.getStatus());
         assertEquals(new BigDecimal("125.5000"), res.getAmount());
-        verify(accountClient).debit("ACC1", new BigDecimal("125.5000"), tx.getTransactionId() + "-DEBIT", "rent");
-        verify(accountClient).credit("ACC2", new BigDecimal("125.5000"), tx.getTransactionId() + "-CREDIT", "rent");
+        verify(accountClient).transfer("ACC1", "ACC2", new BigDecimal("125.5000"), tx.getTransactionId(), "rent");
 
         ArgumentCaptor<OutboxEventEntity> captor = ArgumentCaptor.forClass(OutboxEventEntity.class);
         verify(outboxRepo).save(captor.capture());
@@ -70,11 +73,11 @@ class TransactionServiceApplicationTests {
     }
 
     @Test
-    void transferCompensatesOnCreditFailure() {
+    void transferMarksFailedOnAtomicClientRejectionWithoutCompensation() {
         when(transactionRepo.findByIdempotencyKey("idem-2")).thenReturn(Optional.empty());
         when(transactionRepo.save(any(TransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        doThrow(new RuntimeException("credit failed")).when(accountClient)
-                .credit(eq("ACC2"), any(), any(), any());
+        doThrow(HttpClientErrorException.create(HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable", null, null, null))
+                .when(accountClient).transfer(eq("ACC1"), eq("ACC2"), any(), anyString(), any());
 
         TransactionEntity tx = utils.mapFromDto(TransactionReqDto.builder()
                 .fromAccountId("ACC1").toAccountId("ACC2")
@@ -82,9 +85,32 @@ class TransactionServiceApplicationTests {
                 .idempotencyKey("idem-2").build());
 
         assertThrows(TransactionProcessingException.class, () -> service.transferAmount(tx));
-        verify(accountClient).credit(eq("ACC1"), eq(new BigDecimal("40.0000")), contains("-REV"), any());
-        assertEquals(TransactionStatus.REVERSED, tx.getStatus());
+        assertEquals(TransactionStatus.FAILED, tx.getStatus());
         verify(outboxRepo).save(any(OutboxEventEntity.class));
+        verify(accountClient, never()).credit(any(), any(), any(), any());
+    }
+
+    @Test
+    void transferHandlesConcurrentIdempotencyKeyRaceGracefully() {
+        TransactionEntity winner = TransactionEntity.builder()
+                .transactionId("TXN-WIN").transactionCode("REF-WIN")
+                .transactionType(TransactionType.TRANSFER).status(TransactionStatus.SUCCESS)
+                .fromAccountId("ACC1").toAccountId("ACC2").amount(new BigDecimal("10.0000"))
+                .createdAt(Instant.now()).build();
+        when(transactionRepo.findByIdempotencyKey("race-key"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(winner));
+        when(transactionRepo.save(any(TransactionEntity.class)))
+                .thenThrow(new DataIntegrityViolationException("uk_idempotency"));
+
+        TransactionEntity tx = utils.mapFromDto(TransactionReqDto.builder()
+                .fromAccountId("ACC1").toAccountId("ACC2")
+                .amount(new BigDecimal("10")).transactionType(TransactionType.TRANSFER)
+                .idempotencyKey("race-key").build());
+
+        TransactionResDto res = service.transferAmount(tx);
+        assertEquals("REF-WIN", res.getTransactionReference());
+        verifyNoInteractions(accountClient, outboxRepo);
     }
 
     @Test

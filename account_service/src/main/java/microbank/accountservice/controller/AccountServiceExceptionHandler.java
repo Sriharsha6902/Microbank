@@ -5,6 +5,8 @@ import microbank.accountservice.exceptions.AccountAlreadyExistsException;
 import microbank.accountservice.exceptions.AccountNotFoundException;
 import microbank.accountservice.exceptions.AccountUpdateException;
 import microbank.accountservice.exceptions.InsufficientBalanceException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -28,7 +30,12 @@ public class AccountServiceExceptionHandler {
         return error(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    @ExceptionHandler({AccountUpdateException.class, ObjectOptimisticLockingFailureException.class})
+    @ExceptionHandler({
+            AccountUpdateException.class,
+            ObjectOptimisticLockingFailureException.class,
+            PessimisticLockingFailureException.class,
+            DataIntegrityViolationException.class
+    })
     public ResponseEntity<AccountResponse> handleAccountUpdateException(Exception ex) {
         return error(HttpStatus.CONFLICT, ex.getMessage());
     }

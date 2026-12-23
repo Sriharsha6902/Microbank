@@ -6,11 +6,12 @@ import microbank.common.tracing.TraceHeaders;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
 
@@ -25,8 +26,11 @@ public class RestClientAccountServiceClient implements AccountServiceClient {
             @Value("${microbank.services.account-url:http://localhost:8081}") String accountUrl,
             @Value("${microbank.internal-auth.secret:" + InternalAuthSigner.DEV_SECRET + "}") String internalSecret,
             RestClient.Builder restClientBuilder) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(2));
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(2))
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofSeconds(5));
         this.restClient = restClientBuilder.clone()
                 .baseUrl(accountUrl)
@@ -60,6 +64,25 @@ public class RestClientAccountServiceClient implements AccountServiceClient {
                 .body(Map.of("amount", amount, "referenceId", referenceId, "description", description == null ? "" : description))
                 .retrieve()
                 .toBodilessEntity();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public String transfer(String fromAccountId, String toAccountId, BigDecimal amount, String referenceId, String description) {
+        Map<String, Object> body = restClient.post()
+                .uri("/account/transfer")
+                .header(TraceHeaders.INTERNAL_AUTH, serviceToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of(
+                        "fromAccountId", fromAccountId,
+                        "toAccountId", toAccountId,
+                        "amount", amount,
+                        "referenceId", referenceId,
+                        "description", description == null ? "" : description
+                ))
+                .retrieve()
+                .body(Map.class);
+        return body == null ? null : (String) body.get("fromEmail");
     }
 
     @Override
