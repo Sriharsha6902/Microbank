@@ -17,6 +17,6 @@ public class LedgerServiceApplication {
 
     @Bean
     public NewTopic ledgerTopic() {
-        return new NewTopic(KafkaTopics.LEDGER_EVENTS, 1, (short) 1);
+        return new NewTopic(KafkaTopics.LEDGER_EVENTS, 3, (short) 1);
     }
 }

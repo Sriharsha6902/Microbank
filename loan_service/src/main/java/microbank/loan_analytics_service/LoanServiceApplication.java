@@ -17,6 +17,6 @@ public class LoanServiceApplication {
 
     @Bean
     public NewTopic loanTopic() {
-        return new NewTopic(KafkaTopics.LOAN_EVENTS, 1, (short) 1);
+        return new NewTopic(KafkaTopics.LOAN_EVENTS, 3, (short) 1);
     }
 }

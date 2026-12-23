@@ -16,6 +16,6 @@ public class AccountServiceApplication {
 
     @Bean
     public NewTopic accountTopic() {
-        return new NewTopic("account-events", 1, (short) 1);
+        return new NewTopic("account-events", 3, (short) 1);
     }
 }

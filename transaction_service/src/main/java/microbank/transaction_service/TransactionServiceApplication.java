@@ -16,6 +16,6 @@ public class TransactionServiceApplication {
 
     @Bean
     public NewTopic transactionTopic() {
-        return new NewTopic("transaction-events", 1, (short) 1);
+        return new NewTopic("transaction-events", 3, (short) 1);
     }
 }

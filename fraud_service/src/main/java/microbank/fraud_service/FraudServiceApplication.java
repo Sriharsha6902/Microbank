@@ -16,6 +16,6 @@ public class FraudServiceApplication {
 
     @Bean
     public NewTopic fraudTopic() {
-        return new NewTopic(KafkaTopics.FRAUD_EVENTS, 1, (short) 1);
+        return new NewTopic(KafkaTopics.FRAUD_EVENTS, 3, (short) 1);
     }
 }
