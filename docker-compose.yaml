@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:17
+    command: ["postgres", "-c", "max_connections=250", "-c", "shared_buffers=256MB", "-c", "work_mem=4MB", "-c", "synchronous_commit=on"]
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -19,8 +20,8 @@ services:
       - microbank-network
 
   consul:
-    image: hashicorp/consul:1.21
-    command: "agent -dev -client=0.0.0.0"
+    image: hashicorp/consul:2.1.0
+    command: "agent -dev -client=0.0.0.0 -log-level=err"
     ports:
       - "8500:8500"
       - "8600:8600/udp"
@@ -49,6 +50,8 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
@@ -67,13 +70,17 @@ services:
       - "8888:8888"
     environment:
       SERVER_PORT: 8888
+      JAVA_OPTS: ${CONFIG_JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/config-service.log
       SPRING_CLOUD_CONSUL_HOST: consul
       CONFIG_SERVER_USER: ${CONFIG_SERVER_USER:-admin}
       CONFIG_SERVER_PASSWORD: ${CONFIG_SERVER_PASSWORD:-change-me}
       PAT: ${PAT:-}
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       consul:
         condition: service_healthy
@@ -88,6 +95,8 @@ services:
       - "8081:8081"
     environment:
       SERVER_PORT: 8081
+      JAVA_OPTS: ${ACCOUNT_JAVA_OPTS:--Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/account-service.log
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/account_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       POSTGRES_PASS: ${POSTGRES_PASS:-postgres}
@@ -99,9 +108,11 @@ services:
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-microbank-dev-internal-secret-must-be-at-least-32-bytes}
       SNOWFLAKE_NODE_ID: -1
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       KAFKA_OBSERVATION_ENABLED: ${KAFKA_OBSERVATION_ENABLED:-true}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -122,6 +133,8 @@ services:
       - "8082:8082"
     environment:
       SERVER_PORT: 8082
+      JAVA_OPTS: ${TRANSACTION_JAVA_OPTS:--Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/transaction-service.log
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/transaction_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       POSTGRES_PASS: ${POSTGRES_PASS:-postgres}
@@ -134,9 +147,11 @@ services:
       ACCOUNT_SERVICE_URL: http://account-service:8081
       SNOWFLAKE_NODE_ID: -1
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       KAFKA_OBSERVATION_ENABLED: ${KAFKA_OBSERVATION_ENABLED:-true}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -157,6 +172,8 @@ services:
       - "8083:8083"
     environment:
       SERVER_PORT: 8083
+      JAVA_OPTS: ${NOTIFICATION_JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/notification-service.log
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       POSTGRES_PASS: ${POSTGRES_PASS:-postgres}
@@ -167,9 +184,11 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME:-noreply@microbank.local}
       SMTP_PASS: ${SMTP_PASS:-}
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       KAFKA_OBSERVATION_ENABLED: ${KAFKA_OBSERVATION_ENABLED:-true}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -190,6 +209,8 @@ services:
       - "8084:8084"
     environment:
       SERVER_PORT: 8084
+      JAVA_OPTS: ${LOAN_JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/loan-analytics-service.log
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/loan_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       POSTGRES_PASS: ${POSTGRES_PASS:-postgres}
@@ -202,9 +223,11 @@ services:
       ACCOUNT_SERVICE_URL: http://account-service:8081
       SNOWFLAKE_NODE_ID: -1
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       KAFKA_OBSERVATION_ENABLED: ${KAFKA_OBSERVATION_ENABLED:-true}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -225,6 +248,8 @@ services:
       - "8085:8085"
     environment:
       SERVER_PORT: 8085
+      JAVA_OPTS: ${LEDGER_JAVA_OPTS:--Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/ledger-service.log
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ledger_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       POSTGRES_PASS: ${POSTGRES_PASS:-postgres}
@@ -236,9 +261,11 @@ services:
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-microbank-dev-internal-secret-must-be-at-least-32-bytes}
       SNOWFLAKE_NODE_ID: -1
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       KAFKA_OBSERVATION_ENABLED: ${KAFKA_OBSERVATION_ENABLED:-true}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -259,6 +286,8 @@ services:
       - "8086:8086"
     environment:
       SERVER_PORT: 8086
+      JAVA_OPTS: ${ORCHESTRATOR_JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/orchestrator-service.log
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/saga_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       POSTGRES_PASS: ${POSTGRES_PASS:-postgres}
@@ -271,9 +300,11 @@ services:
       ACCOUNT_SERVICE_URL: http://account-service:8081
       TRANSACTION_SERVICE_URL: http://transaction-service:8082
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       KAFKA_OBSERVATION_ENABLED: ${KAFKA_OBSERVATION_ENABLED:-true}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -296,6 +327,8 @@ services:
       - "8087:8087"
     environment:
       SERVER_PORT: 8087
+      JAVA_OPTS: ${AUTH_JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/auth-service.log
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       POSTGRES_PASS: ${POSTGRES_PASS:-postgres}
@@ -304,8 +337,10 @@ services:
       CONFIG_SERVER_PASSWORD: ${CONFIG_SERVER_PASSWORD:-change-me}
       JWT_SECRET: ${JWT_SECRET:-microbank-dev-secret-key-must-be-at-least-32-bytes-long}
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -324,6 +359,8 @@ services:
       - "8088:8088"
     environment:
       SERVER_PORT: 8088
+      JAVA_OPTS: ${FRAUD_JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/fraud-service.log
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/fraud_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       POSTGRES_PASS: ${POSTGRES_PASS:-postgres}
@@ -335,9 +372,11 @@ services:
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-microbank-dev-internal-secret-must-be-at-least-32-bytes}
       FRAUD_EXTERNAL_ML_ENDPOINT: ${FRAUD_EXTERNAL_ML_ENDPOINT:-}
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       KAFKA_OBSERVATION_ENABLED: ${KAFKA_OBSERVATION_ENABLED:-true}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -358,6 +397,8 @@ services:
       - "8080:8080"
     environment:
       SERVER_PORT: 8080
+      JAVA_OPTS: ${GATEWAY_JAVA_OPTS:--Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}
+      LOG_FILE: /app/logs/gateway-service.log
       SPRING_CLOUD_CONSUL_HOST: consul
       CONFIG_SERVER_USER: ${CONFIG_SERVER_USER:-admin}
       CONFIG_SERVER_PASSWORD: ${CONFIG_SERVER_PASSWORD:-change-me}
@@ -367,8 +408,10 @@ services:
       JWT_SECRET: ${JWT_SECRET:-microbank-dev-secret-key-must-be-at-least-32-bytes-long}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-microbank-dev-internal-secret-must-be-at-least-32-bytes}
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
-      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.05}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy

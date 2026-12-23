@@ -1,6 +1,9 @@
 spring:
   application:
     name: loan-analytics-service
+  threads:
+    virtual:
+      enabled: true
 
   config:
     import: "optional:configserver:"
@@ -19,9 +22,13 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/loan_db}
     hikari:
       driver-class-name: org.postgresql.Driver
+      maximum-pool-size: ${HIKARI_MAX_POOL:10}
+      minimum-idle: 2
+      connection-timeout: 5000
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${POSTGRES_PASS:postgres}
   jpa:
+    open-in-view: false
     generate-ddl: false
     hibernate:
       ddl-auto: validate
@@ -37,8 +44,12 @@ spring:
       observation-enabled: ${KAFKA_OBSERVATION_ENABLED:true}
     listener:
       observation-enabled: ${KAFKA_OBSERVATION_ENABLED:true}
+      concurrency: ${KAFKA_LISTENER_CONCURRENCY:3}
 
 microbank:
+  outbox:
+    poll-ms: ${OUTBOX_POLL_MS:100}
+    batch-size: ${OUTBOX_BATCH_SIZE:200}
   services:
     account-url: ${ACCOUNT_SERVICE_URL:http://localhost:8081}
   internal-auth:
@@ -65,6 +76,13 @@ management:
       endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 logging:
+  file:
+    name: ${LOG_FILE:./logs/${spring.application.name}.log}
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 7
+      total-size-cap: 200MB
   pattern:
     level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{correlationId:-}]"
 

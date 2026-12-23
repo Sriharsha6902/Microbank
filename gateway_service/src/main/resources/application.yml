@@ -12,6 +12,10 @@ spring:
     url: ${SPRING_R2DBC_URL:r2dbc:postgresql://localhost:5432/auth_db}
     username: ${SPRING_R2DBC_USERNAME:postgres}
     password: ${POSTGRES_PASS:postgres}
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-acquire-time: 5s
   cloud:
     consul:
       host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
@@ -27,6 +31,14 @@ spring:
     gateway:
       server:
         webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 10s
+            pool:
+              type: elastic
+              max-connections: 1000
+              max-idle-time: 30s
+              acquire-timeout: 15000
           discovery:
             locator:
               enabled: false
@@ -85,5 +97,12 @@ management:
       endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 logging:
+  file:
+    name: ${LOG_FILE:./logs/${spring.application.name}.log}
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 7
+      total-size-cap: 200MB
   pattern:
     level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{correlationId:-}]"

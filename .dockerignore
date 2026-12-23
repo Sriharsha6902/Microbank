@@ -8,6 +8,7 @@
 docs
 k8s
 load-test
+logs
 prometheus
 tools
 *.md
